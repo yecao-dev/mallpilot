@@ -1,0 +1,33 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: mallpilot-api
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/mallpilot?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
+    username: ${MYSQL_USER:mallpilot}
+    password: ${MYSQL_PASSWORD:mallpilot}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  flyway:
+    enabled: true            # only the api runs migrations; the worker never changes the schema
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: always   # shows db + redis status at /actuator/health (fine for a local demo)
+
+mallpilot:
+  # relative to the repo root (spring-boot:run is configured to start there)
+  data-dir: ${MALLPILOT_DATA_DIR:data/bellevue}

@@ -1,0 +1,32 @@
+from,to,walk_seconds,bidirectional
+# ---- Level 1 corridor (rough: 200 SVG units ~ 40 s walk) ----
+F1-ENTRANCE-A,F1-C01,20,true
+F1-C01,F1-C02,40,true
+F1-C02,F1-C03,40,true
+F1-C03,F1-C04,40,true
+F1-C04,F1-C05,40,true
+F1-C05,F1-ENTRANCE-B,20,true
+# store doors and lifts on Level 1
+F1-C02,S01,15,true
+F1-C05,S02,15,true
+F1-C03,S03,15,true
+F1-C04,S04,15,true
+F1-C02,F1-ESC-N-UP,15,true
+F1-C04,F1-ESC-S-DOWN,15,true
+F1-C03,F1-ELEV,15,true
+# ---- Level 2 corridor ----
+F2-C01,F2-C02,40,true
+F2-C02,F2-C03,40,true
+F2-C03,F2-C04,40,true
+F2-C04,F2-C05,40,true
+F2-C02,S05,15,true
+F2-C04,S06,15,true
+F2-C01,S07,15,true
+F2-C05,S08,15,true
+F2-C02,F2-ESC-N-UP,15,true
+F2-C04,F2-ESC-S-DOWN,15,true
+F2-C03,F2-ELEV,15,true
+# ---- Between floors: escalators are ONE-WAY, the elevator goes both ways ----
+F1-ESC-N-UP,F2-ESC-N-UP,45,false
+F2-ESC-S-DOWN,F1-ESC-S-DOWN,45,false
+F1-ELEV,F2-ELEV,90,true

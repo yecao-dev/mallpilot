@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: mallpilot-worker
+  main:
+    web-application-type: none   # no HTTP server; it only polls the database
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/mallpilot?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
+    username: ${MYSQL_USER:mallpilot}
+    password: ${MYSQL_PASSWORD:mallpilot}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
