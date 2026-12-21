@@ -1,0 +1,25 @@
+:root { font-family: system-ui, -apple-system, sans-serif; color: #1f2328; background: #f6f7f9; }
+body { margin: 0; }
+.page { max-width: 1400px; margin: 0 auto; padding: 16px; }
+header { display: flex; align-items: baseline; gap: 12px; }
+header h1 { margin: 0; font-size: 24px; }
+header span, .muted { color: #6a737d; font-size: 14px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; margin-top: 12px; }
+aside { background: #fff; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+aside h2 { margin-top: 0; font-size: 18px; }
+.maps { display: flex; flex-direction: column; gap: 12px; }
+.floor { width: 100%; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.floor-label { font-weight: 600; font-size: 18px; fill: #444; }
+.corridor { stroke: #d0d7de; stroke-width: 14; stroke-linecap: round; }
+.corridor-node { fill: #afb8c1; }
+.route { fill: none; stroke: #2563eb; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+.store { fill: #fff; stroke: #57606a; stroke-width: 2; }
+.store-name { font-size: 14px; text-anchor: middle; fill: #24292f; }
+.lift { font-size: 18px; text-anchor: middle; fill: #8250df; }
+.elevator { fill: #8250df; }
+.entrance { fill: #1a7f37; }
+.transfer { font-size: 13px; fill: #8250df; font-weight: 600; }
+.stop { fill: #2563eb; }
+.stop-num { fill: #fff; font-size: 14px; font-weight: 700; text-anchor: middle; }
+.legs li { margin-bottom: 6px; }
+.error { color: #cf222e; padding: 16px; }

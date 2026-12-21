@@ -1,0 +1,14 @@
+// Shapes returned by the Spring Boot API. Kept in one file so a backend change shows up as a type error here.
+
+export type NodeType = 'STORE' | 'ESCALATOR' | 'ELEVATOR' | 'ENTRANCE' | 'CORRIDOR'
+
+export interface MapNode { id: string; floor: number; x: number; y: number; type: NodeType }
+export interface MapEdge { from: string; to: string; walkSeconds: number; bidirectional: boolean }
+export interface StoreInfo {
+  id: string; name: string; category: string; floor: number; nodeId: string
+  open: string; close: string; defaultDwellMin: number
+}
+export interface MallMap { mall: string; hoursDate: string; nodes: MapNode[]; edges: MapEdge[]; stores: StoreInfo[] }
+
+export interface RouteLeg { from: string; to: string; seconds: number; path: string[] }
+export interface RouteResponse { legs: RouteLeg[]; totalSeconds: number }
