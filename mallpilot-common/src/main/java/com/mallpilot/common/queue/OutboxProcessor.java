@@ -7,6 +7,7 @@ import com.mallpilot.common.mapper.QueueReportMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -17,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
@@ -44,8 +46,11 @@ public class OutboxProcessor {
     private final QueueProperties props;
     private final Clock clock;
 
-    /** Test hook: runs after Redis is written, before the events are marked DONE (crash test, week 3). */
+    /** Test hook: runs after Redis is written, before the events are marked DONE (crash-point test). */
     private volatile Runnable afterRedisWrite = () -> { };
+
+    /** Test hook: runs after the latest report was read from MySQL, before it is written to Redis (out-of-order test). */
+    private volatile Consumer<QueueSummary> beforeRedisWrite = s -> { };
 
     public OutboxProcessor(OutboxEventMapper events, QueueReportMapper reports, QueueSummaryStore summaries,
                            QueueProperties props, Clock clock) {
@@ -56,8 +61,15 @@ public class OutboxProcessor {
         this.clock = clock;
     }
 
-    /** @return how many events this batch handled (0 = nothing to do) */
-    @Transactional
+    /**
+     * READ COMMITTED, not MySQL's default REPEATABLE READ: under REPEATABLE READ the locking read in
+     * claimBatch also takes gap locks on the (status, id) index, which blocks the API from inserting new
+     * 'NEW' events until this batch commits. Reliability test 3 caught this (a report submit hung for the
+     * whole batch). READ COMMITTED locks only the rows actually claimed.
+     *
+     * @return how many events this batch handled (0 = nothing to do)
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int processBatch() {
         long started = System.nanoTime();
         List<OutboxEventEntity> batch = events.claimBatch(props.batchSize());
@@ -101,11 +113,17 @@ public class OutboxProcessor {
         if (!expireAt.isAfter(clock.instant())) {
             return; // older than 30 minutes: leave it "unknown"
         }
-        summaries.writeIfNewer(new QueueSummary(storeId, latest.getWaitMin(), reportedAt, latest.getId(),
-                Boolean.TRUE.equals(latest.getIsDemo())), expireAt);
+        QueueSummary summary = new QueueSummary(storeId, latest.getWaitMin(), reportedAt, latest.getId(),
+                Boolean.TRUE.equals(latest.getIsDemo()));
+        beforeRedisWrite.accept(summary);
+        summaries.writeIfNewer(summary, expireAt);
     }
 
     public void setAfterRedisWrite(Runnable hook) {
         this.afterRedisWrite = hook == null ? () -> { } : hook;
+    }
+
+    public void setBeforeRedisWrite(Consumer<QueueSummary> hook) {
+        this.beforeRedisWrite = hook == null ? s -> { } : hook;
     }
 }

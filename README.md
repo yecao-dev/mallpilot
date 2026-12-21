@@ -6,7 +6,7 @@ Tell it "I have 70 minutes: try headphones, then eat, and be out by 3:10." MallP
 
 Why not just ask a chatbot? A general model doesn't know which corridors connect, which way the escalators run, when each store closes, or where the lines are right now. MallPilot computes routes and times with deterministic code; the LLM only turns a sentence into a structured request.
 
-> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, and the two-browser "report → replan" demo. Next: parser eval with a real key, reliability tests, load tests, deployment.
+> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, and reliability tests. Next: parser eval with a real key, load tests, deployment.
 
 ## Architecture
 
@@ -91,5 +91,6 @@ Node ids carry the floor (`F1-C03`, `F2-ESC-S-DOWN`) so a route is readable in l
 - [ ] On-site check of walking times, escalator directions and hours
 - [x] Claude tool use: free text → structured trip request, follow-up questions, server-side validation with one retry
 - [ ] Run the parser eval with a real key and record the pass rate
-- [ ] Reliability tests (same timestamp, out-of-order write-back, backlog catch-up, crash point, cross-date) and k6 load tests with real numbers
+- [x] Reliability tests: same timestamp, out-of-order write-back, backlog catch-up (500 requests incl. 50 retries), crash point, cross-date clock, Redis expiry
+- [ ] k6 load tests with real numbers
 - [ ] Deploy (Railway + Vercel)
