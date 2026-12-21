@@ -12,3 +12,25 @@ export interface MallMap { mall: string; hoursDate: string; nodes: MapNode[]; ed
 
 export interface RouteLeg { from: string; to: string; seconds: number; path: string[] }
 export interface RouteResponse { legs: RouteLeg[]; totalSeconds: number }
+
+export type PlanMode = 'PLAN_AHEAD' | 'LIVE'
+export type QueueSource = 'REPORT' | 'DEMO' | 'UNKNOWN'
+
+export interface NeedInput { group: string; candidates: string[]; dwellMin: number | null }
+export interface PlanRequest {
+  startNode: string; endNode: string; startTime: string; deadline: string
+  needs: NeedInput[]; order: string[][]; completed: string[]
+  mode: PlanMode; conservative: boolean
+}
+
+export interface PlanStop {
+  group: string; storeId: string; storeName: string; walkMin: number; arrive: string
+  waitOpenMin: number; queueMin: number; queueSource: QueueSource; reportAgeMin: number | null
+  dwellMin: number; leave: string; path: string[]
+}
+export interface PlanResponse {
+  status: 'OK' | 'LATE' | 'INFEASIBLE_HOURS'
+  stops: PlanStop[]; exitPath: string[]; arriveExit: string | null
+  slackMin: number | null; lateMin: number | null; floorChanges: number
+  assumptions: string[]; routesTried: number
+}

@@ -4,6 +4,7 @@ import com.mallpilot.core.graph.DistanceTable;
 import com.mallpilot.core.graph.MallGraph;
 import com.mallpilot.core.io.MallCsvLoader;
 import com.mallpilot.core.model.MallData;
+import com.mallpilot.core.solver.RouteSolver;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -33,5 +34,10 @@ public class MallConfig {
     @Bean
     public DistanceTable distanceTable(MallGraph graph, MallData data) {
         return new DistanceTable(graph, data.nodes());
+    }
+
+    @Bean
+    public RouteSolver routeSolver(MallData data, DistanceTable distances) {
+        return new RouteSolver(data, distances);
     }
 }

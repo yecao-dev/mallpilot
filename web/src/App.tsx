@@ -1,37 +1,46 @@
 import { useEffect, useState } from 'react'
-import { fetchMap, fetchRoute } from './api'
+import { fetchMap, postPlan } from './api'
 import { FloorMap, type RouteStop } from './FloorMap'
-import type { MallMap, RouteResponse } from './types'
-
-// Day 2: a fixed visiting order, just to prove the map + shortest paths work end to end.
-// From Day 5 on the planner chooses stores and order itself.
-const DEMO_STOPS = ['F1-ENTRANCE-A', 'S01', 'S05', 'S02', 'F1-ENTRANCE-A']
+import { PRESETS } from './presets'
+import { TripFormPanel, toRequest, type TripForm } from './TripFormPanel'
+import { TripPanel } from './TripPanel'
+import type { MallMap, PlanResponse } from './types'
 
 export default function App() {
   const [map, setMap] = useState<MallMap | null>(null)
-  const [route, setRoute] = useState<RouteResponse | null>(null)
+  const [form, setForm] = useState<TripForm>(PRESETS[0].form)
+  const [plan, setPlan] = useState<PlanResponse | null>(null)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    Promise.all([fetchMap(), fetchRoute(DEMO_STOPS)])
-      .then(([m, r]) => { setMap(m); setRoute(r) })
-      .catch((e) => setError(String(e)))
-  }, [])
+  useEffect(() => { fetchMap().then(setMap).catch((e) => setError(String(e))) }, [])
 
-  if (error) return <p className="error">Cannot reach the API: {error}</p>
-  if (!map || !route) return <p>Loading…</p>
+  const run = async (f: TripForm) => {
+    setBusy(true)
+    setError(null)
+    try {
+      setPlan(await postPlan(toRequest(f)))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
-  // Join legs into one node sequence, dropping the repeated node where two legs meet.
-  const path = route.legs.flatMap((leg, i) => (i === 0 ? leg.path : leg.path.slice(1)))
-  const stops: RouteStop[] = DEMO_STOPS.slice(1, -1).map((id, i) => ({ nodeId: id, label: String(i + 1) }))
-  const name = (id: string) =>
-    map.stores.find((s) => s.nodeId === id)?.name ?? id.replace(/^F(\d)-ENTRANCE-(\w)$/, 'Entrance $2 (L$1)')
+  if (!map) return <p className={error ? 'error' : ''}>{error ? `Cannot reach the API: ${error}` : 'Loading…'}</p>
+
+  // One node sequence for the whole trip: each stop's path, then the walk to the exit.
+  const path = plan
+    ? [...plan.stops.flatMap((s, i) => (i === 0 ? s.path : s.path.slice(1))),
+       ...(plan.stops.length ? plan.exitPath.slice(1) : plan.exitPath)]
+    : []
+  const stops: RouteStop[] = plan ? plan.stops.map((s, i) => ({ nodeId: s.storeId, label: String(i + 1) })) : []
 
   return (
     <div className="page">
       <header>
         <h1>MallPilot</h1>
-        <span>{map.mall} · hours as of {map.hoursDate}</span>
+        <span>{map.mall} · opening hours as of {map.hoursDate}</span>
       </header>
       <main>
         <section className="maps">
@@ -39,16 +48,14 @@ export default function App() {
           <FloorMap map={map} floor={1} path={path} stops={stops} />
         </section>
         <aside>
-          <h2>Fixed route (Day 2 demo)</h2>
-          <ol className="legs">
-            {route.legs.map((leg) => (
-              <li key={leg.from + leg.to}>
-                {name(leg.from)} → {name(leg.to)}
-                <span className="muted"> {Math.round(leg.seconds / 6) / 10} min walk</span>
-              </li>
+          <div className="presets">
+            {PRESETS.map((p) => (
+              <button key={p.name} title={p.note} onClick={() => { setForm(p.form); run(p.form) }}>{p.name}</button>
             ))}
-          </ol>
-          <p><strong>Total walking:</strong> {Math.round(route.totalSeconds / 6) / 10} min</p>
+          </div>
+          <TripFormPanel map={map} form={form} onChange={setForm} onSubmit={() => run(form)} busy={busy} />
+          {error && <p className="error">{error}</p>}
+          {plan && <TripPanel plan={plan} />}
         </aside>
       </main>
     </div>
