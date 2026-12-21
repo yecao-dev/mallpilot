@@ -1,25 +1,45 @@
-import { useEffect, useState } from 'react'
-import { fetchMap, postPlan } from './api'
+import { useCallback, useEffect, useState } from 'react'
+import { fetchMap, fetchStatus, postPlan } from './api'
 import { FloorMap, type RouteStop } from './FloorMap'
+import { LinesPanel } from './LinesPanel'
 import { PRESETS } from './presets'
-import { TripFormPanel, toRequest, type TripForm } from './TripFormPanel'
-import { TripPanel } from './TripPanel'
-import type { MallMap, PlanResponse } from './types'
+import { TripFormPanel, toRequest, type Progress, type TripForm } from './TripFormPanel'
+import { TripPanel, type DoneStop } from './TripPanel'
+import type { MallMap, PlanResponse, PlanStop, StoreStatus } from './types'
+
+const POLL_MS = 5000 // no WebSocket in the MVP: polling every 5 s is simple and good enough for the demo
 
 export default function App() {
   const [map, setMap] = useState<MallMap | null>(null)
   const [form, setForm] = useState<TripForm>(PRESETS[0].form)
   const [plan, setPlan] = useState<PlanResponse | null>(null)
+  const [done, setDone] = useState<DoneStop[]>([])
+  const [progress, setProgress] = useState<Progress | null>(null)
+  const [lines, setLines] = useState<Map<string, StoreStatus>>(new Map())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => { fetchMap().then(setMap).catch((e) => setError(String(e))) }, [])
 
-  const run = async (f: TripForm) => {
+  const refreshLines = useCallback(() => {
+    if (!map) return
+    const nodeOf = new Map(map.stores.map((s) => [s.id, s.nodeId]))
+    fetchStatus()
+      .then((st) => setLines(new Map(st.stores.map((s) => [nodeOf.get(s.storeId) ?? s.storeId, s]))))
+      .catch(() => { /* keep the last known lines; the next poll will try again */ })
+  }, [map])
+
+  useEffect(() => {
+    refreshLines()
+    const t = setInterval(refreshLines, POLL_MS)
+    return () => clearInterval(t)
+  }, [refreshLines])
+
+  const run = async (f: TripForm, p?: Progress) => {
     setBusy(true)
     setError(null)
     try {
-      setPlan(await postPlan(toRequest(f)))
+      setPlan(await postPlan(toRequest(f, p)))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -27,10 +47,24 @@ export default function App() {
     }
   }
 
+  const startNew = (f: TripForm) => {
+    setForm(f)
+    setDone([])
+    setProgress(null)
+    run(f)
+  }
+
+  const markDone = (s: PlanStop) => {
+    setDone([...done, { group: s.group, storeName: s.storeName, leave: s.leave }])
+    // You are now standing at this store, at the time you leave it (editable before replanning).
+    setProgress({ atNode: s.storeId, clock: s.leave, completed: [...(progress?.completed ?? []), s.group] })
+    setPlan(plan && { ...plan, stops: plan.stops.filter((x) => x.group !== s.group) })
+  }
+
   if (!map) return <p className={error ? 'error' : ''}>{error ? `Cannot reach the API: ${error}` : 'Loading…'}</p>
 
-  // One node sequence for the whole trip: each stop's path, then the walk to the exit.
-  const path = plan
+  // One node sequence for the remaining trip: each stop's path, then the walk to the exit.
+  const path = plan && plan.status !== 'INFEASIBLE_HOURS'
     ? [...plan.stops.flatMap((s, i) => (i === 0 ? s.path : s.path.slice(1))),
        ...(plan.stops.length ? plan.exitPath.slice(1) : plan.exitPath)]
     : []
@@ -40,22 +74,29 @@ export default function App() {
     <div className="page">
       <header>
         <h1>MallPilot</h1>
-        <span>{map.mall} · opening hours as of {map.hoursDate}</span>
+        <span>{map.mall} · opening hours as of {map.hoursDate} · lines refresh every 5 s</span>
       </header>
       <main>
         <section className="maps">
-          <FloorMap map={map} floor={2} path={path} stops={stops} />
-          <FloorMap map={map} floor={1} path={path} stops={stops} />
+          <FloorMap map={map} floor={2} path={path} stops={stops} lines={lines} />
+          <FloorMap map={map} floor={1} path={path} stops={stops} lines={lines} />
+          <LinesPanel map={map} lines={lines} onReported={() => setTimeout(refreshLines, 800)} />
         </section>
         <aside>
           <div className="presets">
-            {PRESETS.map((p) => (
-              <button key={p.name} title={p.note} onClick={() => { setForm(p.form); run(p.form) }}>{p.name}</button>
-            ))}
+            {PRESETS.map((p) => <button key={p.name} title={p.note} onClick={() => startNew(p.form)}>{p.name}</button>)}
           </div>
-          <TripFormPanel map={map} form={form} onChange={setForm} onSubmit={() => run(form)} busy={busy} />
+          <details open={!plan}>
+            <summary>Plan a trip</summary>
+            <TripFormPanel map={map} form={form} onChange={setForm} onSubmit={() => startNew(form)} busy={busy} />
+          </details>
           {error && <p className="error">{error}</p>}
-          {plan && <TripPanel plan={plan} />}
+          {plan && (
+            <TripPanel plan={plan} done={done} clock={progress?.clock ?? null} lines={lines} busy={busy}
+              onDone={markDone}
+              onClockChange={(t) => progress && setProgress({ ...progress, clock: t })}
+              onReplan={() => progress && run(form, progress)} />
+          )}
         </aside>
       </main>
     </div>

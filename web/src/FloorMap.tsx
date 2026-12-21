@@ -1,4 +1,4 @@
-import type { MallMap, MapNode } from './types'
+import type { MallMap, MapNode, StoreStatus } from './types'
 
 /** One numbered stop on the route, already placed on a node. */
 export interface RouteStop { nodeId: string; label: string }
@@ -9,6 +9,8 @@ interface Props {
   /** Full node sequence of the route across both floors (from the backend's predecessor paths). */
   path: string[]
   stops: RouteStop[]
+  /** Live line per store node id; colours the store squares. */
+  lines?: Map<string, StoreStatus>
 }
 
 const FLOOR_HEIGHT = 400
@@ -18,7 +20,7 @@ const FLOOR_HEIGHT = 400
  * library is needed. The route is split into runs of consecutive nodes on this floor; a run that leaves
  * the floor ends at an escalator or elevator, which we mark with an arrow.
  */
-export function FloorMap({ map, floor, path, stops }: Props) {
+export function FloorMap({ map, floor, path, stops, lines }: Props) {
   const byId = new Map(map.nodes.map((n) => [n.id, n]))
   const onFloor = (id: string) => byId.get(id)?.floor === floor
   const storeName = new Map(map.stores.map((s) => [s.nodeId, s.name]))
@@ -59,7 +61,7 @@ export function FloorMap({ map, floor, path, stops }: Props) {
         <polyline key={i} points={run.map((n) => `${n.x},${n.y}`).join(' ')} className="route" />
       ))}
 
-      {nodes.map((n) => <NodeMark key={n.id} node={n} name={storeName.get(n.id)} />)}
+      {nodes.map((n) => <NodeMark key={n.id} node={n} name={storeName.get(n.id)} line={lines?.get(n.id)} />)}
 
       {[...transfers].map((id) => {
         const n = byId.get(id)!
@@ -79,15 +81,30 @@ export function FloorMap({ map, floor, path, stops }: Props) {
   )
 }
 
-function NodeMark({ node, name }: { node: MapNode; name?: string }) {
+/** Green = no line, amber = 10-20 min, red = 30+. Dashed outline = demo data. White = nobody reported. */
+export function lineClass(line?: StoreStatus): string {
+  if (!line || line.source === 'UNKNOWN' || line.waitMin === null) return 'line-unknown'
+  const level = line.waitMin === 0 ? 'line-none' : line.waitMin < 30 ? 'line-some' : 'line-long'
+  return line.source === 'DEMO' ? `${level} line-demo` : level
+}
+
+function NodeMark({ node, name, line }: { node: MapNode; name?: string; line?: StoreStatus }) {
   switch (node.type) {
-    case 'STORE':
+    case 'STORE': {
+      const above = node.y < 200
+      const known = line && line.source !== 'UNKNOWN'
       return (
         <g>
-          <rect x={node.x - 9} y={node.y - 9} width={18} height={18} rx={3} className="store" />
-          <text x={node.x} y={node.y < 200 ? node.y - 16 : node.y + 28} className="store-name">{name}</text>
+          <rect x={node.x - 11} y={node.y - 11} width={22} height={22} rx={4} className={`store ${lineClass(line)}`} />
+          <text x={node.x} y={above ? node.y - 18 : node.y + 30} className="store-name">{name}</text>
+          {known && (
+            <text x={node.x + 16} y={node.y + 5} className="line-tag">
+              {line.waitMin === 0 ? 'no line' : `~${line.waitMin}m`}
+            </text>
+          )}
         </g>
       )
+    }
     case 'ESCALATOR':
       return <text x={node.x} y={node.y + 6} className="lift">{node.id.endsWith('UP') ? '▲' : '▼'}</text>
     case 'ELEVATOR':

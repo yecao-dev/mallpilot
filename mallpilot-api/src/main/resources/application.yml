@@ -31,3 +31,11 @@ management:
 mallpilot:
   # relative to the repo root (spring-boot:run is configured to start there)
   data-dir: ${MALLPILOT_DATA_DIR:data/bellevue}
+  queue:
+    ttl: 30m                 # a report counts as current for 30 minutes
+    batch-size: 100
+    max-attempts: 5
+    reports-per-minute: 10
+  worker:
+    in-process: true         # false once mallpilot-worker runs on its own
+    poll-ms: 200

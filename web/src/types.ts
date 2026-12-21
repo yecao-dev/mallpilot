@@ -34,3 +34,7 @@ export interface PlanResponse {
   slackMin: number | null; lateMin: number | null; floorChanges: number
   assumptions: string[]; routesTried: number
 }
+
+export interface StoreStatus { storeId: string; waitMin: number | null; source: QueueSource; ageMin: number | null }
+export interface MallStatus { serverTime: string; stores: StoreStatus[] }
+export interface ReportResponse { reportId: number; status: string; duplicate: boolean }

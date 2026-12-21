@@ -11,17 +11,20 @@ export interface TripForm {
   conservative: boolean
 }
 
-export function toRequest(f: TripForm, completed: string[] = []): PlanRequest {
+/** Replanning mid-trip: start where you stand, at the current time, skipping what is done. */
+export interface Progress { atNode: string; clock: string; completed: string[] }
+
+export function toRequest(f: TripForm, progress?: Progress): PlanRequest {
   const groups = f.needs.map((n) => n.group)
   return {
-    startNode: f.startNode,
-    endNode: f.startNode,
-    startTime: f.startTime,
+    startNode: progress?.atNode ?? f.startNode,
+    endNode: f.startNode, // leave through the entrance you came in by
+    startTime: progress?.clock ?? f.startTime,
     deadline: f.deadline,
     needs: f.needs,
     order: f.keepOrder && groups.length > 1 ? [groups] : [],
-    completed,
-    mode: f.mode,
+    completed: progress?.completed ?? [],
+    mode: progress ? 'LIVE' : f.mode, // replanning means you are in the mall
     conservative: f.conservative,
   }
 }
