@@ -37,5 +37,5 @@ mallpilot:
     max-attempts: 5
     reports-per-minute: 10
   worker:
-    in-process: true         # false once mallpilot-worker runs on its own
+    in-process: ${MALLPILOT_WORKER_IN_PROCESS:true}   # set false when mallpilot-worker runs on its own
     poll-ms: 200

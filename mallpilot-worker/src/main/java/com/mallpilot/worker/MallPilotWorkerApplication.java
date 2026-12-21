@@ -1,15 +1,21 @@
 package com.mallpilot.worker;
 
-import org.mybatis.spring.annotation.MapperScan;
+import com.mallpilot.common.queue.QueueModuleConfig;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Import;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * Outbox worker. Weeks 1-2 the polling loop runs inside mallpilot-api (@Scheduled);
- * in week 3 the same code moves here so it can be deployed and scaled on its own.
+ * Standalone outbox worker: the same OutboxProcessor the api can run in-process, started on its own so it
+ * can be deployed, restarted and scaled without touching the api. Run several copies if you like:
+ * FOR UPDATE SKIP LOCKED keeps them from taking the same events.
+ *
+ * <p>When this runs, start the api with {@code mallpilot.worker.in-process=false}.
  */
 @SpringBootApplication
-@MapperScan("com.mallpilot.common.mapper")
+@Import(QueueModuleConfig.class)
+@EnableScheduling
 public class MallPilotWorkerApplication {
 
     public static void main(String[] args) {

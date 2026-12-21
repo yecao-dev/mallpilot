@@ -15,3 +15,11 @@ spring:
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
+
+mallpilot:
+  queue:
+    ttl: 30m
+    batch-size: 100
+    max-attempts: 5
+  worker:
+    poll-ms: 200
