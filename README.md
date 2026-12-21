@@ -6,7 +6,7 @@ Tell it "I have 70 minutes: try headphones, then eat, and be out by 3:10." MallP
 
 Why not just ask a chatbot? A general model doesn't know which corridors connect, which way the escalators run, when each store closes, or where the lines are right now. MallPilot computes routes and times with deterministic code; the LLM only turns a sentence into a structured request.
 
-> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, and the two-browser "report → replan" demo. Next: Claude parser, reliability tests, load tests, deployment.
+> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, and the two-browser "report → replan" demo. Next: parser eval with a real key, reliability tests, load tests, deployment.
 
 ## Architecture
 
@@ -24,7 +24,7 @@ mallpilot/
 
 ## Tech stack
 
-Java 21 · Spring Boot 3.5 · MySQL 8.4 · Flyway · MyBatis-Plus · Redis 7 (Lua) · React + TypeScript + SVG (Vite) · JUnit 5 · Testcontainers · Claude API tool use (planned) · k6 (planned)
+Java 21 · Spring Boot 3.5 · MySQL 8.4 · Flyway · MyBatis-Plus · Redis 7 (Lua) · React + TypeScript + SVG (Vite) · JUnit 5 · Testcontainers · Claude API tool use · k6 (planned)
 
 ## Run locally
 
@@ -46,6 +46,8 @@ MALLPILOT_WORKER_IN_PROCESS=false ./mvnw -pl mallpilot-api spring-boot:run
 
 Run the tests: `./mvnw test` (integration tests start MySQL and Redis with Testcontainers, so Docker must be running).
 
+Sentence input ("Try headphones, then eat, leave by 7pm") needs `ANTHROPIC_API_KEY` on the api; without it the form and presets work as before. The parser eval runs only when the key is set: `./mvnw -pl mallpilot-api test -Dtest=ClaudeParserEvalTest`.
+
 ### Try the 60-second demo
 
 1. Browser B: click **70 minutes: headphones, then food** → Apple, then The Cheesecake Factory, 8 min to spare.
@@ -62,6 +64,7 @@ Run the tests: `./mvnw test` (integration tests start MySQL and Redis with Testc
 | POST | `/api/plan` | Plan or replan; stateless (current node, time and finished groups are in the request) |
 | POST | `/api/reports` | Queue report → 202; retries with the same `clientReqId` return the same report; 429 over 10/min |
 | GET | `/api/mall/status` | Latest line per store, read from Redis only |
+| POST | `/api/parse` | One sentence → structured trip request via Claude tool use (503 without an API key, 5/day per IP) |
 | POST | `/api/demo/queue` | Demo console; same pipeline, labelled "demo" |
 | GET | `/api/route?stops=A,B,C` | Debug: shortest walk through fixed stops |
 
@@ -86,6 +89,7 @@ Node ids carry the floor (`F1-C03`, `F2-ESC-S-DOWN`) so a route is readable in l
 - [x] Queue reports: idempotent writes, transactional outbox, `SKIP LOCKED` worker, Lua compare-and-set into Redis, 5 s polling, live replanning, demo console
 - [x] Standalone worker process
 - [ ] On-site check of walking times, escalator directions and hours
-- [ ] Claude tool use: free text → structured trip request, follow-up questions
+- [x] Claude tool use: free text → structured trip request, follow-up questions, server-side validation with one retry
+- [ ] Run the parser eval with a real key and record the pass rate
 - [ ] Reliability tests (same timestamp, out-of-order write-back, backlog catch-up, crash point, cross-date) and k6 load tests with real numbers
 - [ ] Deploy (Railway + Vercel)

@@ -39,3 +39,8 @@ mallpilot:
   worker:
     in-process: ${MALLPILOT_WORKER_IN_PROCESS:true}   # set false when mallpilot-worker runs on its own
     poll-ms: 200
+  claude:
+    api-key: ${ANTHROPIC_API_KEY:}   # empty = sentence parsing off, form only
+    model: ${MALLPILOT_CLAUDE_MODEL:claude-haiku-5-5}   # cheapest first, per the design doc; switch if the eval pass rate is low
+    per-ip-per-day: 5
+    daily-limit: 200

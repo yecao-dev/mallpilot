@@ -3,6 +3,7 @@ import { fetchMap, fetchStatus, postPlan } from './api'
 import { FloorMap, type RouteStop } from './FloorMap'
 import { LinesPanel } from './LinesPanel'
 import { PRESETS } from './presets'
+import { SentenceInput } from './SentenceInput'
 import { TripFormPanel, toRequest, type Progress, type TripForm } from './TripFormPanel'
 import { TripPanel, type DoneStop } from './TripPanel'
 import type { MallMap, PlanResponse, PlanStop, StoreStatus } from './types'
@@ -17,6 +18,7 @@ export default function App() {
   const [progress, setProgress] = useState<Progress | null>(null)
   const [lines, setLines] = useState<Map<string, StoreStatus>>(new Map())
   const [busy, setBusy] = useState(false)
+  const [tab, setTab] = useState<'form' | 'sentence'>('form')
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => { fetchMap().then(setMap).catch((e) => setError(String(e))) }, [])
@@ -88,7 +90,13 @@ export default function App() {
           </div>
           <details open={!plan}>
             <summary>Plan a trip</summary>
-            <TripFormPanel map={map} form={form} onChange={setForm} onSubmit={() => startNew(form)} busy={busy} />
+            <div className="tabs">
+              <button className={tab === 'form' ? 'on' : ''} onClick={() => setTab('form')}>Form</button>
+              <button className={tab === 'sentence' ? 'on' : ''} onClick={() => setTab('sentence')}>One sentence</button>
+            </div>
+            {tab === 'form'
+              ? <TripFormPanel map={map} form={form} onChange={setForm} onSubmit={() => startNew(form)} busy={busy} />
+              : <SentenceInput form={form} onParsed={(f) => { setTab('form'); startNew(f) }} />}
           </details>
           {error && <p className="error">{error}</p>}
           {plan && (

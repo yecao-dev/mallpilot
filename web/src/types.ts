@@ -38,3 +38,8 @@ export interface PlanResponse {
 export interface StoreStatus { storeId: string; waitMin: number | null; source: QueueSource; ageMin: number | null }
 export interface MallStatus { serverTime: string; stores: StoreStatus[] }
 export interface ReportResponse { reportId: number; status: string; duplicate: boolean }
+
+export interface ParseResponse {
+  type: 'REQUEST' | 'FOLLOW_UP' | 'UNSUPPORTED'
+  request: PlanRequest | null; question: string | null; message: string | null
+}

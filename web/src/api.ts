@@ -1,10 +1,9 @@
-import type { MallMap, MallStatus, PlanRequest, PlanResponse, ReportResponse } from './types'
+import type { MallMap, MallStatus, ParseResponse, PlanRequest, PlanResponse, ReportResponse } from './types'
 
 async function readJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
-    let msg = `${res.status}`
+    let msg = res.status === 429 ? 'Too many requests, try again later.' : `${res.status}`
     try { msg = (await res.json()).detail ?? msg } catch { /* not JSON */ }
-    if (res.status === 429) msg = 'Too many reports, try again in a minute.'
     throw new Error(msg)
   }
   return res.json() as Promise<T>
@@ -16,6 +15,9 @@ const postJson = (url: string, body: unknown) =>
 export const fetchMap = () => fetch('/api/map').then((r) => readJson<MallMap>(r))
 export const fetchStatus = () => fetch('/api/mall/status').then((r) => readJson<MallStatus>(r))
 export const postPlan = (body: PlanRequest) => postJson('/api/plan', body).then((r) => readJson<PlanResponse>(r))
+export const postParse = (text: string, now: string, currentNode: string) =>
+  postJson('/api/parse', { text, now, currentNode }).then((r) => readJson<ParseResponse>(r))
+
 export const postDemoQueue = (storeId: string, waitMin: number) =>
   postJson('/api/demo/queue', { storeId, waitMin }).then((r) => readJson<ReportResponse>(r))
 

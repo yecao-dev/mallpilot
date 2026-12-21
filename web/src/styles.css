@@ -68,3 +68,7 @@ button.primary { background: #2563eb; color: #fff; border-color: #2563eb; paddin
 .stop-head { display: flex; justify-content: space-between; align-items: center; }
 .done { list-style: none; padding: 0; margin: 0; color: #1a7f37; }
 .replan { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+.tabs { display: flex; gap: 4px; margin: 8px 0; }
+.tabs button.on { background: #dbeafe; border-color: #2563eb; }
+.sentence textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.sentence .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
