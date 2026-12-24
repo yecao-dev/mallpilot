@@ -6,7 +6,7 @@ Tell it "I have 70 minutes: try headphones, then eat, and be out by 3:10." MallP
 
 Why not just ask a chatbot? A general model doesn't know which corridors connect, which way the escalators run, when each store closes, or where the lines are right now. MallPilot computes routes and times with deterministic code; the LLM only turns a sentence into a structured request.
 
-> Status: **in progress** (started 2026-12-07). Week 1 builds the map and route solver, week 2 adds live queue reports and replanning, week 3 adds the Claude parser, a separate worker, and load tests.
+> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, and reliability tests. Next: parser eval with a real key, load tests, deployment.
 
 ## Architecture
 
@@ -24,20 +24,49 @@ mallpilot/
 
 ## Tech stack
 
-Java 21 · Spring Boot 3.5 · MySQL 8.4 · Flyway · MyBatis-Plus · Redis 7 · Claude API (tool use) · React + SVG (planned) · JUnit 5 / Testcontainers / k6 (planned)
+Java 21 · Spring Boot 3.5 · MySQL 8.4 · Flyway · MyBatis-Plus · Redis 7 (Lua) · React + TypeScript + SVG (Vite) · JUnit 5 · Testcontainers · Claude API tool use · k6 (planned)
 
 ## Run locally
 
-Prerequisites: JDK 21 and Docker Desktop.
+Prerequisites: JDK 21, Node 20+, and Docker Desktop.
 
 ```bash
 docker compose up -d                     # MySQL + Redis
 ./mvnw install -DskipTests               # build all modules
 ./mvnw -pl mallpilot-api spring-boot:run # Flyway creates tables, CSV map data is imported
-curl localhost:8080/actuator/health      # db + redis should be UP
+cd web && npm install && npm run dev     # http://localhost:5173 (proxies /api to :8080)
 ```
 
-Run the tests: `./mvnw test`
+The api runs the outbox worker in-process by default. To run it as its own process:
+
+```bash
+MALLPILOT_WORKER_IN_PROCESS=false ./mvnw -pl mallpilot-api spring-boot:run
+./mvnw -pl mallpilot-worker spring-boot:run
+```
+
+Run the tests: `./mvnw test` (integration tests start MySQL and Redis with Testcontainers, so Docker must be running).
+
+Sentence input ("Try headphones, then eat, leave by 7pm") needs `ANTHROPIC_API_KEY` on the api; without it the form and presets work as before. The parser eval runs only when the key is set: `./mvnw -pl mallpilot-api test -Dtest=ClaudeParserEvalTest`.
+
+### Try the 60-second demo
+
+1. Browser B: click **70 minutes: headphones, then food** → Apple, then The Cheesecake Factory, 8 min to spare.
+2. Browser B: click **Done** on Apple.
+3. Browser A (another window or profile): under *Lines right now*, tap **30+** for The Cheesecake Factory.
+4. Within ~5 s browser B shows "New report" and the store turns red.
+5. Browser B: **Replan from here** → dinner moves to Nordstrom Grill, 5 min to spare.
+
+## API
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/api/map` | Floor graph, stores, hours (cached by the client) |
+| POST | `/api/plan` | Plan or replan; stateless (current node, time and finished groups are in the request) |
+| POST | `/api/reports` | Queue report → 202; retries with the same `clientReqId` return the same report; 429 over 10/min |
+| GET | `/api/mall/status` | Latest line per store, read from Redis only |
+| POST | `/api/parse` | One sentence → structured trip request via Claude tool use (503 without an API key, 5/day per IP) |
+| POST | `/api/demo/queue` | Demo console; same pipeline, labelled "demo" |
+| GET | `/api/route?stops=A,B,C` | Debug: shortest walk through fixed stops |
 
 ## Map data
 
@@ -53,9 +82,15 @@ Node ids carry the floor (`F1-C03`, `F2-ESC-S-DOWN`) so a route is readable in l
 
 ## Roadmap
 
-- [x] Day 1: multi-module skeleton, Docker Compose, Flyway schema, CSV import
-- [ ] Dijkstra on a directed graph with predecessor paths, `/api/map`, SVG floor map
-- [ ] Route solver: store choice × visit order, opening hours, walk to exit, LATE vs INFEASIBLE_HOURS
-- [ ] Queue reports: idempotent writes, transactional outbox, Redis summaries, live replanning
-- [ ] Claude tool use: free text → structured trip request, follow-up questions
-- [ ] Standalone worker, crash tests, load tests with real numbers
+- [x] Multi-module skeleton, Docker Compose, Flyway schema, CSV import
+- [x] Dijkstra on a directed graph with predecessor paths, `/api/map`, SVG floor map
+- [x] Route solver: store choice × visit order, opening hours, walk to exit, LATE vs INFEASIBLE_HOURS (26 hand-calculated tests)
+- [x] `/api/plan`, trip form, itinerary panel, three preset trips
+- [x] Queue reports: idempotent writes, transactional outbox, `SKIP LOCKED` worker, Lua compare-and-set into Redis, 5 s polling, live replanning, demo console
+- [x] Standalone worker process
+- [ ] On-site check of walking times, escalator directions and hours
+- [x] Claude tool use: free text → structured trip request, follow-up questions, server-side validation with one retry
+- [ ] Run the parser eval with a real key and record the pass rate
+- [x] Reliability tests: same timestamp, out-of-order write-back, backlog catch-up (500 requests incl. 50 retries), crash point, cross-date clock, Redis expiry
+- [ ] k6 load tests with real numbers
+- [ ] Deploy (Railway + Vercel)

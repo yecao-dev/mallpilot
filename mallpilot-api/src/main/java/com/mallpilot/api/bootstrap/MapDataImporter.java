@@ -6,24 +6,21 @@ import com.mallpilot.common.entity.StoreEntity;
 import com.mallpilot.common.mapper.MapEdgeMapper;
 import com.mallpilot.common.mapper.MapNodeMapper;
 import com.mallpilot.common.mapper.StoreMapper;
-import com.mallpilot.core.io.MallCsvLoader;
 import com.mallpilot.core.model.MallData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.nio.file.Path;
 
 /**
  * On startup, replaces the map tables with the contents of data/&lt;mall&gt;/*.csv.
  *
  * <p>The CSV files are the source of truth for map data (they live in git and are edited by hand after
  * walking the mall), so a full replace inside one transaction is simpler than diffing, and a bad CSV
- * leaves the old data untouched because the transaction rolls back.
+ * leaves the old data untouched because the transaction rolls back. The CSVs were already parsed and
+ * validated by the {@code MallData} bean (MallConfig), so a broken file stops startup before we get here.
  */
 @Component
 public class MapDataImporter implements ApplicationRunner {
@@ -33,22 +30,19 @@ public class MapDataImporter implements ApplicationRunner {
     private final MapNodeMapper nodeMapper;
     private final MapEdgeMapper edgeMapper;
     private final StoreMapper storeMapper;
-    private final Path dataDir;
+    private final MallData data;
 
     public MapDataImporter(MapNodeMapper nodeMapper, MapEdgeMapper edgeMapper, StoreMapper storeMapper,
-                           @Value("${mallpilot.data-dir}") String dataDir) {
+                           MallData data) {
         this.nodeMapper = nodeMapper;
         this.edgeMapper = edgeMapper;
         this.storeMapper = storeMapper;
-        this.dataDir = Path.of(dataDir);
+        this.data = data;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        // Parse and validate first, so a broken CSV fails before we touch the database.
-        MallData data = MallCsvLoader.load(dataDir);
-
         storeMapper.deleteAll();
         edgeMapper.deleteAll();
         nodeMapper.deleteAll();
@@ -61,7 +55,7 @@ public class MapDataImporter implements ApplicationRunner {
                 new StoreEntity(s.id(), s.name(), s.category(), s.floor(), s.nodeId(),
                         s.openTime(), s.closeTime(), s.defaultDwellMin())));
 
-        log.info("Imported map data from {}: {} nodes, {} edges, {} stores",
-                dataDir.toAbsolutePath().normalize(), data.nodes().size(), data.edges().size(), data.stores().size());
+        log.info("Imported map data: {} nodes, {} edges, {} stores",
+                data.nodes().size(), data.edges().size(), data.stores().size());
     }
 }
