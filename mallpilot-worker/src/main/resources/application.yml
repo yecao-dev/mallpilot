@@ -11,6 +11,12 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      lettuce:
+        pool:              # needs commons-pool2; pipelined reads borrow a pooled connection instead of opening a new one
+          enabled: true
+          max-active: 16
+          max-idle: 16
+          min-idle: 4
 
 mybatis-plus:
   configuration:

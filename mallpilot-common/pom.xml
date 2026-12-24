@@ -20,5 +20,11 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-data-redis</artifactId>
     </dependency>
+    <!-- Connection pool for Lettuce. Without it, every pipelined call (QueueSummaryStore.readAll, used by
+         GET /api/mall/status) opens and closes its own TCP connection; the k6 read test found this. -->
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-pool2</artifactId>
+    </dependency>
   </dependencies>
 </project>
