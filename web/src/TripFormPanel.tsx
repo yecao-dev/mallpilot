@@ -1,4 +1,5 @@
 import type { MallMap, NeedInput, PlanMode, PlanRequest } from './types'
+import { entranceName } from './names'
 
 /** Everything the form edits. Converted to a PlanRequest by toRequest(). */
 export interface TripForm {
@@ -65,7 +66,7 @@ export function TripFormPanel({ map, form, onChange, onSubmit, busy }: Props) {
       <div className="row">
         <label>Start at
           <select value={form.startNode} onChange={(e) => set({ startNode: e.target.value })}>
-            {entrances.map((n) => <option key={n.id} value={n.id}>Entrance {n.id.slice(-1)} (L{n.floor})</option>)}
+            {entrances.map((n) => <option key={n.id} value={n.id}>{entranceName(n.id)} (L{n.floor})</option>)}
           </select>
         </label>
         <label>From <input type="time" value={form.startTime} onChange={(e) => set({ startTime: e.target.value })} /></label>

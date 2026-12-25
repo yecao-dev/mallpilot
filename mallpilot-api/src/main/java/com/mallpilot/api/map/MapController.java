@@ -32,7 +32,7 @@ public class MapController {
 
     /**
      * Shortest walk through the given stops in the given order, e.g.
-     * {@code /api/route?stops=F1-ENTRANCE-A,S01,S05,F1-ENTRANCE-A}. A debugging helper: the real planner
+     * {@code /api/route?stops=F1-ENTRANCE-WEST,S01,S05,F1-ENTRANCE-WEST}. A debugging helper: the real planner
      * ({@code POST /api/plan}) also chooses stores and order.
      */
     @GetMapping("/route")

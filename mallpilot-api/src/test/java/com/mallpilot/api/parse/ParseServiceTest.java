@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 /** Validation and mapping around the model, with the model replaced by a scripted fake. */
 class ParseServiceTest {
 
-    private static final MallData MALL = MallCsvLoader.load(Path.of("../data/bellevue"));
+    private static final MallData MALL = MallCsvLoader.load(Path.of("../data/test-mall"));
     private static final LocalTime NOW = LocalTime.of(17, 40);
 
     /** Plays back canned answers and records every validator verdict. */

@@ -1,0 +1,10 @@
+id,name,category,floor,node_id,open_time,close_time,default_dwell_min
+# Approximate until the on-site check on 2026-12-12 (Sat). Hours are for that day only.
+S01,Apple,electronics,1,S01,10:00,21:00,20
+S02,The Cheesecake Factory,food,1,S02,11:00,23:00,45
+S03,Uniqlo,clothing,1,S03,10:00,21:00,20
+S04,LEGO Store,toys,1,S04,10:00,21:00,15
+S05,Zara,clothing,2,S05,10:00,21:00,20
+S06,Verizon,electronics,2,S06,10:00,20:00,15
+S07,Sephora,beauty,2,S07,10:00,21:00,20
+S08,Nordstrom Grill,food,2,S08,11:00,19:00,35

@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(PlanController.class)
 @Import(MallConfig.class)
-@TestPropertySource(properties = "mallpilot.data-dir=../data/bellevue")
+@TestPropertySource(properties = "mallpilot.data-dir=../data/test-mall")
 class PlanControllerTest {
 
     @Autowired

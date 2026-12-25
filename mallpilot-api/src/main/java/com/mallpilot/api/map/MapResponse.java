@@ -5,7 +5,7 @@ import com.mallpilot.core.model.MallData;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-/** What the frontend needs to draw both floors. Times are "HH:mm" strings so the browser needs no date library. */
+/** What the frontend needs to draw every floor. Times are "HH:mm" strings so the browser needs no date library. */
 public record MapResponse(String mall, String hoursDate, List<Node> nodes, List<Edge> edges, List<StoreInfo> stores) {
 
     public record Node(String id, int floor, int x, int y, String type) {

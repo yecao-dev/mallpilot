@@ -19,11 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MallCsvLoaderTest {
 
     // Maven runs tests with the module folder as working directory.
-    private static final Path BELLEVUE = Path.of("../data/bellevue");
+    private static final Path TEST_MALL = Path.of("../data/test-mall");
 
     @Test
-    void loadsBellevueSquareSeedData() {
-        MallData data = MallCsvLoader.load(BELLEVUE);
+    void loadsTestMallSeedData() {
+        MallData data = MallCsvLoader.load(TEST_MALL);
 
         assertTrue(data.stores().size() >= 6 && data.stores().size() <= 8, "MVP uses 6-8 stores");
         assertEquals(2, data.stores().stream().filter(s -> s.category().equals("food")).count(),
@@ -33,7 +33,7 @@ class MallCsvLoaderTest {
 
     @Test
     void escalatorsAreOneWay() {
-        MallData data = MallCsvLoader.load(BELLEVUE);
+        MallData data = MallCsvLoader.load(TEST_MALL);
 
         List<MapEdge> crossFloor = data.edges().stream()
                 .filter(e -> e.from().contains("ESC") && e.to().contains("ESC"))

@@ -17,7 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Web layer only: no MySQL or Redis needed. */
 @WebMvcTest(MapController.class)
 @Import(MallConfig.class)
-@TestPropertySource(properties = "mallpilot.data-dir=../data/bellevue")
+@TestPropertySource(properties = "mallpilot.data-dir=../data/test-mall")
 class MapControllerTest {
 
     @Autowired

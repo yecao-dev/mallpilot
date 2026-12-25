@@ -7,9 +7,9 @@ import type { TripForm } from './TripFormPanel'
 export const PRESETS: { name: string; note: string; form: TripForm }[] = [
   {
     name: '70 minutes: headphones, then food',
-    note: 'The main demo. Expect Apple → Cheesecake Factory with about 8 minutes to spare.',
+    note: 'The main demo. Expect Apple → Nordstrom Grill with about 5 minutes to spare.',
     form: {
-      startNode: 'F1-ENTRANCE-A', startTime: '14:00', deadline: '15:10', keepOrder: true,
+      startNode: 'F1-ENTRANCE-WEST', startTime: '14:00', deadline: '15:10', keepOrder: true,
       mode: 'PLAN_AHEAD', conservative: false,
       needs: [
         { group: 'electronics', candidates: ['S01', 'S06'], dwellMin: 20 },
@@ -21,7 +21,7 @@ export const PRESETS: { name: string; note: string; form: TripForm }[] = [
     name: 'Not enough time',
     note: 'Same trip but you must leave by 14:45. Every stop fits its opening hours, you are just late.',
     form: {
-      startNode: 'F1-ENTRANCE-A', startTime: '14:00', deadline: '14:45', keepOrder: true,
+      startNode: 'F1-ENTRANCE-WEST', startTime: '14:00', deadline: '14:45', keepOrder: true,
       mode: 'PLAN_AHEAD', conservative: false,
       needs: [
         { group: 'electronics', candidates: ['S01', 'S06'], dwellMin: 20 },
@@ -31,13 +31,13 @@ export const PRESETS: { name: string; note: string; form: TripForm }[] = [
   },
   {
     name: "Can't finish before closing",
-    note: 'Zara, then Verizon, starting 19:15. Each fits alone, but in this order Verizon closes (20:00) before you are done.',
+    note: 'Zara, then Nordstrom Grill, starting 19:15. Each fits alone, but the Grill closes (20:00) before you could finish dinner.',
     form: {
-      startNode: 'F1-ENTRANCE-A', startTime: '19:15', deadline: '21:00', keepOrder: true,
+      startNode: 'F1-ENTRANCE-WEST', startTime: '19:15', deadline: '21:00', keepOrder: true,
       mode: 'PLAN_AHEAD', conservative: false,
       needs: [
         { group: 'clothing', candidates: ['S05'], dwellMin: 30 },
-        { group: 'electronics', candidates: ['S06'], dwellMin: 15 },
+        { group: 'food', candidates: ['S08'], dwellMin: 35 },
       ],
     },
   },

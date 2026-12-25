@@ -24,7 +24,7 @@ import org.testcontainers.containers.MySQLContainer;
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "mallpilot.data-dir=../data/bellevue",
+        "mallpilot.data-dir=../data/test-mall",
         "mallpilot.worker.in-process=false",
 })
 public abstract class IntegrationTestBase {

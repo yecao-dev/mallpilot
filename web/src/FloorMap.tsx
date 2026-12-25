@@ -1,4 +1,5 @@
-import type { MallMap, MapNode, StoreStatus } from './types'
+import { entranceName, landmarkName } from './names'
+import type { MallMap, MapNode, StoreInfo, StoreStatus } from './types'
 
 /** One numbered stop on the route, already placed on a node. */
 export interface RouteStop { nodeId: string; label: string }
@@ -6,24 +7,44 @@ export interface RouteStop { nodeId: string; label: string }
 interface Props {
   map: MallMap
   floor: number
-  /** Full node sequence of the route across both floors (from the backend's predecessor paths). */
+  /** Full node sequence of the route across all floors (from the backend's predecessor paths). */
   path: string[]
   stops: RouteStop[]
-  /** Live line per store node id; colours the store squares. */
+  /** Live line per store node id. */
   lines?: Map<string, StoreStatus>
 }
 
-const FLOOR_HEIGHT = 400
+const WIDTH = 1000, HEIGHT = 520, MARGIN = 75
+const BLOCK_H = 62
+
+/** Colour and icon per store category; anything unknown falls back to grey. */
+const CATEGORY: Record<string, { color: string; tint: string; icon: string }> = {
+  electronics: { color: '#0891b2', tint: '#cffafe', icon: '🎧' },
+  food: { color: '#ea580c', tint: '#ffedd5', icon: '🍴' },
+  clothing: { color: '#7c3aed', tint: '#ede9fe', icon: '👕' },
+  toys: { color: '#ca8a04', tint: '#fef9c3', icon: '🧸' },
+  beauty: { color: '#db2777', tint: '#fce7f3', icon: '💄' },
+}
+const OTHER = { color: '#57606a', tint: '#eaeef2', icon: '🏬' }
+
+/** An axis-aligned box: left, top, right, bottom. Used to keep labels off the things already drawn. */
+type Box = [number, number, number, number]
+const around = (x: number, y: number, halfW: number, halfH: number): Box => [x - halfW, y - halfH, x + halfW, y + halfH]
+const overlaps = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+/** Where a label sits next to its symbol. The last four hang below or above it and run off to one side. */
+type Side = 'right' | 'left' | 'below' | 'above' | 'below-left' | 'below-right' | 'above-left' | 'above-right'
+const SIDES: Side[] = ['right', 'left', 'below', 'above', 'below-left', 'below-right', 'above-left', 'above-right']
+const SYMBOL = 17 // half the width of a lift symbol
 
 /**
  * Draws one floor as SVG. Coordinates come straight from nodes.csv (we drew them ourselves), so no map
  * library is needed. The route is split into runs of consecutive nodes on this floor; a run that leaves
- * the floor ends at an escalator or elevator, which we mark with an arrow.
+ * the floor ends at an escalator or elevator, and that lift's label then says where to go.
  */
 export function FloorMap({ map, floor, path, stops, lines }: Props) {
   const byId = new Map(map.nodes.map((n) => [n.id, n]))
   const onFloor = (id: string) => byId.get(id)?.floor === floor
-  const storeName = new Map(map.stores.map((s) => [s.nodeId, s.name]))
+  const storeAt = new Map(map.stores.map((s) => [s.nodeId, s]))
 
   // Split the path into same-floor runs; each run becomes one polyline.
   const runs: MapNode[][] = []
@@ -38,42 +59,142 @@ export function FloorMap({ map, floor, path, stops, lines }: Props) {
   }
   if (cur.length) runs.push(cur)
 
-  // Where the route changes floor: a node on this floor directly before or after a node on the other floor.
-  const transfers = new Set<string>()
+  // Where the route changes floor: the lift you step onto says "go up/down", the one you step off says "arrive".
+  const transfers = new Map<string, string>()
   for (let i = 0; i + 1 < path.length; i++) {
     const a = byId.get(path[i])!, b = byId.get(path[i + 1])!
-    if (a.floor !== b.floor) transfers.add(a.floor === floor ? a.id : b.id)
+    if (a.floor === b.floor) continue
+    transfers.set(a.id, `Go ${b.floor > a.floor ? 'up' : 'down'} to Level ${b.floor}`)
+    if (!transfers.has(b.id)) transfers.set(b.id, `Arrive from Level ${a.floor}`)
   }
 
   const nodes = map.nodes.filter((n) => n.floor === floor)
+  // A small floor (Level 3) is cropped top and bottom, at the same scale, so it does not leave a blank card.
+  const top = Math.max(0, Math.min(...nodes.map((n) => n.y)) - MARGIN)
+  const bottom = Math.min(HEIGHT, Math.max(...nodes.map((n) => n.y)) + MARGIN)
   const edges = map.edges.filter((e) => onFloor(e.from) && onFloor(e.to))
+  const isHall = (n: MapNode) => n.type === 'CORRIDOR' || n.type === 'ENTRANCE'
+  const stores = nodes.filter((n) => n.type === 'STORE')
+  const lifts = nodes.filter((n) => n.type === 'ESCALATOR' || n.type === 'ELEVATOR')
+  const entrances = nodes.filter((n) => n.type === 'ENTRANCE')
+  const landmarks = nodes.filter((n) => n.type === 'LANDMARK')
+  const stopLabel = new Map(stops.map((s) => [s.nodeId, s.label]))
+  const start = path[0], end = path[path.length - 1]
+  const hasRoute = path.length > 0
+
+  /** The node a store, lift or entrance hangs off (its door onto the walkway). */
+  const doorOf = (n: MapNode) => {
+    const e = edges.find((x) => x.from === n.id || x.to === n.id)
+    return e ? byId.get(e.from === n.id ? e.to : e.from)! : n
+  }
+  /** Floors you can ride to from this lift. An escalator that only arrives here has none. */
+  const ridesTo = (n: MapNode) => map.edges.flatMap((e) => {
+    const other = e.from === n.id ? e.to : e.bidirectional && e.to === n.id ? e.from : null
+    const floorThere = other === null ? floor : byId.get(other)!.floor
+    return floorThere === floor ? [] : [floorThere]
+  })
+
+  // Everything a label must not sit on: shop blocks, lift and entrance symbols, landmark boxes and walkways.
+  const taken: Box[] = [
+    ...stores.map((n) => around(n.x, n.y, blockWidth(storeAt.get(n.id)?.name ?? '') / 2, BLOCK_H / 2)),
+    ...lifts.map((n) => around(n.x, n.y, 17, 17)),
+    ...entrances.map((n) => around(n.x, n.y, 12, 12)),
+    ...landmarks.map((n) => around(n.x, n.y, landmarkWidth(n) / 2, 20)),
+    ...edges.map((e): Box => {
+      const a = byId.get(e.from)!, b = byId.get(e.to)!
+      const half = isHall(a) && isHall(b) ? 22 : 12
+      return [Math.min(a.x, b.x) - half, Math.min(a.y, b.y) - half, Math.max(a.x, b.x) + half, Math.max(a.y, b.y) + half]
+    }),
+  ]
+  /** First side of the node where a w-by-h label fits on the canvas without covering anything. */
+  const freeSide = (n: MapNode, w: number, h: number, gap: number, order: Side[]): Side => {
+    const boxFor: Record<Side, Box> = {
+      right: [n.x + gap, n.y - h / 2, n.x + gap + w, n.y + h / 2],
+      left: [n.x - gap - w, n.y - h / 2, n.x - gap, n.y + h / 2],
+      below: [n.x - w / 2, n.y + gap, n.x + w / 2, n.y + gap + h],
+      above: [n.x - w / 2, n.y - gap - h, n.x + w / 2, n.y - gap],
+      'below-left': [n.x + SYMBOL - w, n.y + gap, n.x + SYMBOL, n.y + gap + h],
+      'below-right': [n.x - SYMBOL, n.y + gap, n.x - SYMBOL + w, n.y + gap + h],
+      'above-left': [n.x + SYMBOL - w, n.y - gap - h, n.x + SYMBOL, n.y - gap],
+      'above-right': [n.x - SYMBOL, n.y - gap - h, n.x - SYMBOL + w, n.y - gap],
+    }
+    const fits = (b: Box) => b[0] >= 6 && b[2] <= WIDTH - 6 && b[1] >= top + 8 && b[3] <= bottom - 6
+      && !taken.some((t) => overlaps(b, t))
+    const side = order.find((s) => fits(boxFor[s])) ?? order[0]
+    taken.push(boxFor[side])
+    return side
+  }
+
+  const route = runs.map((run, i) => {
+    const points = run.map((n) => `${n.x},${n.y}`).join(' ')
+    return (
+      <g key={i}>
+        <polyline points={points} className="route" />
+        <polyline points={points} className="route-flow" />
+      </g>
+    )
+  })
 
   return (
-    <svg viewBox={`0 0 1000 ${FLOOR_HEIGHT}`} className="floor">
-      <text x={12} y={28} className="floor-label">Level {floor}</text>
+    <svg viewBox={`0 ${top - 40} ${WIDTH} ${bottom - top + 40}`} className="floor" role="img" aria-label={`Map of level ${floor}`}>
+      <text x={16} y={top - 12} className="floor-label">Level {floor}</text>
+      <text x={WIDTH - 16} y={top - 14} className="compass">← North</text>
 
-      {edges.map((e) => {
+      <rect x={4} y={top + 4} width={WIDTH - 8} height={bottom - top - 8} rx={26} className="plate" />
+
+      {/* Walkways: first the outline, then the surface on top, so crossings join cleanly. */}
+      {['edge', 'fill'].map((layer) => edges.map((e) => {
         const a = byId.get(e.from)!, b = byId.get(e.to)!
-        return <line key={e.from + e.to} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="corridor" />
-      })}
+        const hall = isHall(a) && isHall(b)
+        return (
+          <line key={layer + e.from + e.to} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
+            className={`walk walk-${layer} ${hall ? 'hall' : 'door'} ${hasRoute ? 'has-route' : ''}`} />
+        )
+      }))}
 
-      {runs.map((run, i) => (
-        <polyline key={i} points={run.map((n) => `${n.x},${n.y}`).join(' ')} className="route" />
+      {landmarks.map((n) => (
+        <g key={n.id} className="landmark">
+          <rect x={n.x - landmarkWidth(n) / 2} y={n.y - 20} width={landmarkWidth(n)} height={40} rx={10} />
+          <text x={n.x} y={n.y + 5.5}>{landmarkName(n.id)}</text>
+        </g>
       ))}
 
-      {nodes.map((n) => <NodeMark key={n.id} node={n} name={storeName.get(n.id)} line={lines?.get(n.id)} />)}
+      {route}
 
-      {[...transfers].map((id) => {
-        const n = byId.get(id)!
-        return <text key={id} x={n.x + 14} y={n.y + 5} className="transfer">⇅</text>
+      {stores.map((n) => {
+        const store = storeAt.get(n.id)
+        if (!store) return null
+        const props = {
+          node: n, store, line: lines?.get(n.id), stop: stopLabel.get(n.id),
+          here: hasRoute && n.id === start && !stopLabel.has(n.id),
+          dim: hasRoute && !stopLabel.has(n.id) && n.id !== start,
+          // The label and the line pill go on the side facing away from the door (below, when the door is at the side).
+          outward: (doorOf(n).y > n.y ? -1 : 1) as 1 | -1,
+        }
+        return <StoreBlock key={n.id} {...props} />
       })}
 
-      {stops.filter((s) => onFloor(s.nodeId)).map((s) => {
-        const n = byId.get(s.nodeId)!
+      {lifts.map((n) => {
+        const escalator = n.type === 'ESCALATOR'
+        const to = ridesTo(n)
+        const name = transfers.get(n.id) ?? (escalator ? 'Escalator' : 'Elevator')
+        const note = transfers.has(n.id) ? `by ${escalator ? 'escalator' : 'elevator'}`
+          : to.length ? `to Level ${to.join(' and ')}` : 'arrivals only'
+        const w = Math.max(name.length * 8.2, note.length * 6.8)
+        const side = freeSide(n, w, 34, 23, SIDES)
+        return <Lift key={n.id} node={n} escalator={escalator} name={name} note={note} side={side} used={transfers.has(n.id)} />
+      })}
+
+      {entrances.map((n) => {
+        const role = !hasRoute ? null : n.id === start && n.id === end ? 'start and exit' : n.id === start ? 'start' : n.id === end ? 'exit' : null
+        const label = entranceName(n.id) + (role ? ` · ${role}` : '')
+        const door = doorOf(n)
+        const away: Side = door.y < n.y ? 'below' : door.y > n.y ? 'above' : door.x < n.x ? 'right' : 'left'
+        const side = freeSide(n, label.length * 7.9, 18, 17, [away, 'above', 'below', 'right', 'left'])
         return (
-          <g key={s.label + s.nodeId}>
-            <circle cx={n.x} cy={n.y} r={13} className="stop" />
-            <text x={n.x} y={n.y + 5} className="stop-num">{s.label}</text>
+          <g key={n.id} className={`entrance ${role ? 'entrance-used' : ''}`}>
+            <circle cx={n.x} cy={n.y} r={12} className="entrance-dot" />
+            <SideLabel node={n} side={side} gap={17} lines={[{ text: label, className: 'entrance-name' }]} />
           </g>
         )
       })}
@@ -81,37 +202,142 @@ export function FloorMap({ map, floor, path, stops, lines }: Props) {
   )
 }
 
-/** Green = no line, amber = 10-20 min, red = 30+. Dashed outline = demo data. White = nobody reported. */
+/** Explains the colours and symbols once, under the floors. */
+export function MapLegend() {
+  return (
+    <ul className="legend" aria-label="Map legend">
+      <li><span className="key key-route" />Your route</li>
+      <li><span className="pill-key line-none">No line</span></li>
+      <li><span className="pill-key line-some">10-20 min</span></li>
+      <li><span className="pill-key line-long">30+ min</span></li>
+      <li><svg viewBox="-17 -17 34 34" className="key-svg"><LiftSymbol escalator /></svg>Escalator</li>
+      <li><svg viewBox="-17 -17 34 34" className="key-svg"><LiftSymbol escalator={false} /></svg>Elevator</li>
+      <li><span className="key key-entrance" />Entrance</li>
+    </ul>
+  )
+}
+
+/** Green = no line, amber = 10-20 min, red = 30+. Dashed outline = demo data. No colour = nobody reported. */
 export function lineClass(line?: StoreStatus): string {
   if (!line || line.source === 'UNKNOWN' || line.waitMin === null) return 'line-unknown'
   const level = line.waitMin === 0 ? 'line-none' : line.waitMin < 30 ? 'line-some' : 'line-long'
   return line.source === 'DEMO' ? `${level} line-demo` : level
 }
 
-function NodeMark({ node, name, line }: { node: MapNode; name?: string; line?: StoreStatus }) {
-  switch (node.type) {
-    case 'STORE': {
-      const above = node.y < 200
-      const known = line && line.source !== 'UNKNOWN'
-      return (
-        <g>
-          <rect x={node.x - 11} y={node.y - 11} width={22} height={22} rx={4} className={`store ${lineClass(line)}`} />
-          <text x={node.x} y={above ? node.y - 18 : node.y + 30} className="store-name">{name}</text>
-          {known && (
-            <text x={node.x + 16} y={node.y + 5} className="line-tag">
-              {line.waitMin === 0 ? 'no line' : `~${line.waitMin}m`}
-            </text>
-          )}
-        </g>
-      )
-    }
-    case 'ESCALATOR':
-      return <text x={node.x} y={node.y + 6} className="lift">{node.id.endsWith('UP') ? '▲' : '▼'}</text>
-    case 'ELEVATOR':
-      return <rect x={node.x - 7} y={node.y - 7} width={14} height={14} className="elevator" />
-    case 'ENTRANCE':
-      return <circle cx={node.x} cy={node.y} r={7} className="entrance" />
-    default:
-      return <circle cx={node.x} cy={node.y} r={3} className="corridor-node" />
+function lineText(line: StoreStatus): string {
+  if (line.waitMin === 0) return 'No line'
+  return line.waitMin! >= 30 ? '30+ min' : `~${line.waitMin} min`
+}
+
+/** A shop block is as wide as its longest line of text needs, so the corner badges never cover the name. */
+function blockWidth(name: string): number {
+  return Math.max(150, Math.max(...splitName(name).map((part) => part.length)) * 9 + 44)
+}
+
+function landmarkWidth(n: MapNode): number {
+  return landmarkName(n.id).length * 8.6 + 24
+}
+
+/** "The Cheesecake Factory" does not fit on one line of a block: break at the space nearest the middle. */
+function splitName(name: string): string[] {
+  if (name.length <= 14) return [name]
+  const mid = name.length / 2
+  let best = -1
+  for (let i = name.indexOf(' '); i !== -1; i = name.indexOf(' ', i + 1)) {
+    if (best === -1 || Math.abs(i - mid) < Math.abs(best - mid)) best = i
   }
+  return best === -1 ? [name] : [name.slice(0, best), name.slice(best + 1)]
+}
+
+interface StoreProps {
+  node: MapNode; store: StoreInfo; line?: StoreStatus
+  /** Stop number when this store is on the route. */
+  stop?: string
+  /** You are standing here (replanning from this store). */
+  here: boolean
+  dim: boolean
+  /** 1 when the side away from the door is below the store, -1 when it is above. */
+  outward: 1 | -1
+}
+
+/** A live line as a coloured pill with words, so it does not rely on colour alone. */
+function LinePill({ x, y, line }: { x: number; y: number; line?: StoreStatus }) {
+  const cls = lineClass(line)
+  if (cls === 'line-unknown') return null
+  return (
+    <g>
+      <rect x={x - 38} y={y - 12} width={76} height={24} rx={12} className={`pill ${cls}`} />
+      <text x={x} y={y + 5} className="pill-text">{lineText(line!)}</text>
+    </g>
+  )
+}
+
+function StoreBlock({ node, store, line, stop, here, dim, outward }: StoreProps) {
+  const cat = CATEGORY[store.category] ?? OTHER
+  const name = splitName(store.name)
+  const BLOCK_W = blockWidth(store.name)
+  const left = node.x - BLOCK_W / 2, top = node.y - BLOCK_H / 2
+  return (
+    <g className={`block ${stop ? 'on-route' : ''}`}>
+      <g className={dim ? 'dim' : ''}>
+        <rect x={left} y={top} width={BLOCK_W} height={BLOCK_H} rx={12} fill={cat.tint} stroke={cat.color} className="block-box" />
+        {name.map((part, i) => (
+          <text key={part} x={node.x} y={node.y + 6 + (i - (name.length - 1) / 2) * 19} className="block-name">{part}</text>
+        ))}
+        <circle cx={left + 5} cy={top + 5} r={15} stroke={cat.color} className="cat-badge" />
+        <text x={left + 5} y={top + 11} className="cat-icon">{cat.icon}</text>
+      </g>
+      {stop && (
+        <g>
+          <circle cx={left + BLOCK_W - 5} cy={top + 5} r={15} className="stop" />
+          <text x={left + BLOCK_W - 5} y={top + 10.5} className="stop-num">{stop}</text>
+        </g>
+      )}
+      {here && (
+        <g>
+          <rect x={left + BLOCK_W - 34} y={top - 8} width={48} height={24} rx={12} className="here" />
+          <text x={left + BLOCK_W - 10} y={top + 9} className="here-text">You</text>
+        </g>
+      )}
+      <LinePill x={node.x} y={node.y + outward * (BLOCK_H / 2 + 5)} line={line} />
+    </g>
+  )
+}
+
+/** One or two lines of text next to a symbol, on the given side. */
+function SideLabel({ node, side, gap, lines }: { node: MapNode; side: Side; gap: number; lines: { text: string; className: string }[] }) {
+  const height = lines.length * 17
+  const toLeft = side === 'left' || side.endsWith('-left'), toRight = side === 'right' || side.endsWith('-right')
+  const x = side === 'right' ? node.x + gap : side === 'left' ? node.x - gap
+    : toLeft ? node.x + SYMBOL : toRight ? node.x - SYMBOL : node.x
+  const top = side.startsWith('below') ? node.y + gap : side.startsWith('above') ? node.y - gap - height : node.y - height / 2
+  return (
+    <g textAnchor={toRight ? 'start' : toLeft ? 'end' : 'middle'}>
+      {lines.map((l, i) => <text key={l.text} x={x} y={top + 13 + i * 17} className={l.className}>{l.text}</text>)}
+    </g>
+  )
+}
+
+/** Drawn, not typed, so it looks the same whatever fonts the device has. */
+function LiftSymbol({ escalator }: { escalator: boolean }) {
+  return (
+    <>
+      <rect x={-17} y={-17} width={34} height={34} rx={9} className="lift-box" />
+      {escalator
+        ? <polyline points="-10,8 -4,8 -4,2 2,2 2,-4 10,-4" className="lift-steps" />
+        : <path d="M0,-10 L6,-2 L-6,-2 Z M0,10 L6,2 L-6,2 Z" className="lift-arrows" />}
+    </>
+  )
+}
+
+function Lift({ node, escalator, name, note, side, used }: {
+  node: MapNode; escalator: boolean; name: string; note: string; side: Side; used: boolean
+}) {
+  return (
+    <g className={`lift ${used ? 'lift-used' : ''}`}>
+      {used && <rect x={node.x - 22} y={node.y - 22} width={44} height={44} rx={13} className="lift-halo" />}
+      <g transform={`translate(${node.x} ${node.y})`}><LiftSymbol escalator={escalator} /></g>
+      <SideLabel node={node} side={side} gap={23} lines={[{ text: name, className: 'lift-name' }, { text: note, className: 'lift-note' }]} />
+    </g>
+  )
 }

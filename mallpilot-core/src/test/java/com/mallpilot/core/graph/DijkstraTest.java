@@ -23,7 +23,7 @@ class DijkstraTest {
 
     @BeforeAll
     static void loadBellevue() {
-        MallData data = MallCsvLoader.load(Path.of("../data/bellevue"));
+        MallData data = MallCsvLoader.load(Path.of("../data/test-mall"));
         table = new DistanceTable(new MallGraph(data), data.nodes());
     }
 
