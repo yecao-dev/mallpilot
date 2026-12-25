@@ -4,13 +4,14 @@ spring:
   main:
     web-application-type: none   # no HTTP server; it only polls the database
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/mallpilot?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:mallpilot}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
     username: ${MYSQL_USER:mallpilot}
     password: ${MYSQL_PASSWORD:mallpilot}
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}   # empty = no password (local docker compose)
       lettuce:
         pool:              # needs commons-pool2; pipelined reads borrow a pooled connection instead of opening a new one
           enabled: true

@@ -1,6 +1,7 @@
 package com.mallpilot.api.report;
 
 import com.mallpilot.common.queue.QueueProperties;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -20,22 +21,33 @@ public class ReportRateLimiter {
     private final StringRedisTemplate redis;
     private final QueueProperties props;
     private final Clock clock;
+    private final int demoWritesPerMinute;
 
-    public ReportRateLimiter(StringRedisTemplate redis, QueueProperties props, Clock clock) {
+    public ReportRateLimiter(StringRedisTemplate redis, QueueProperties props, Clock clock,
+                             @Value("${mallpilot.queue.demo-writes-per-minute:30}") int demoWritesPerMinute) {
         this.redis = redis;
         this.props = props;
         this.clock = clock;
+        this.demoWritesPerMinute = demoWritesPerMinute;
     }
 
     public void check(String reporterId) {
-        long minute = clock.millis() / 60_000;
-        String key = "rl:report:" + reporterId + ":" + minute;
+        count("rl:report:" + reporterId, props.reportsPerMinute(), "reports");
+    }
+
+    /** The demo endpoint has no reporter, so the whole site shares one limit. Keeps a script from filling the database. */
+    public void checkDemo() {
+        count("rl:demo", demoWritesPerMinute, "demo changes");
+    }
+
+    private void count(String prefix, int limit, String what) {
+        String key = prefix + ":" + clock.millis() / 60_000;
         Long count = redis.opsForValue().increment(key);
         if (count != null && count == 1L) {
             redis.expire(key, Duration.ofSeconds(60));
         }
-        if (count != null && count > props.reportsPerMinute()) {
-            throw new TooManyRequestsException("at most " + props.reportsPerMinute() + " reports per minute");
+        if (count != null && count > limit) {
+            throw new TooManyRequestsException("at most " + limit + " " + what + " per minute");
         }
     }
 }

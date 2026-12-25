@@ -1,17 +1,18 @@
 server:
-  port: 8080
+  port: ${PORT:8080}         # hosting platforms such as Railway choose the port
 
 spring:
   application:
     name: mallpilot-api
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/mallpilot?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:mallpilot}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
     username: ${MYSQL_USER:mallpilot}
     password: ${MYSQL_PASSWORD:mallpilot}
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}   # empty = no password (local docker compose)
       lettuce:
         pool:              # needs commons-pool2; pipelined reads borrow a pooled connection instead of opening a new one
           enabled: true
@@ -32,7 +33,7 @@ management:
         include: health
   endpoint:
     health:
-      show-details: always   # shows db + redis status at /actuator/health (fine for a local demo)
+      show-details: ${MALLPILOT_HEALTH_DETAILS:always}   # db + redis status at /actuator/health; set to never online
 
 mallpilot:
   # relative to the repo root (spring-boot:run is configured to start there)
@@ -42,9 +43,17 @@ mallpilot:
     batch-size: 100
     max-attempts: 5
     reports-per-minute: 10
+    demo-writes-per-minute: 30   # whole site, since the demo endpoint has no reporter
   worker:
     in-process: ${MALLPILOT_WORKER_IN_PROCESS:true}   # set false when mallpilot-worker runs on its own
     poll-ms: 200
+  web:
+    # The browser calls the api directly when the page is on another domain (Vercel). Comma-separated list of
+    # allowed page origins, e.g. https://mallpilot.vercel.app. Empty = same origin only (local dev proxy).
+    allowed-origins: ${MALLPILOT_ALLOWED_ORIGINS:}
+    # Header holding the real client IP, set by the platform's proxy (Railway: X-Real-IP). Leave empty when
+    # nothing in front of the api overwrites it: a client could then send any value and dodge the limit.
+    client-ip-header: ${MALLPILOT_CLIENT_IP_HEADER:}
   claude:
     api-key: ${ANTHROPIC_API_KEY:}   # empty = sentence parsing off, form only
     model: ${MALLPILOT_CLAUDE_MODEL:claude-haiku-5-5}   # cheapest first, per the design doc; switch if the eval pass rate is low
