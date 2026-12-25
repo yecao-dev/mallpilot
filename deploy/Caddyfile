@@ -1,0 +1,19 @@
+# One domain for the page and the api, so the browser never makes a cross-origin call.
+# With a real domain name in SITE_ADDRESS, Caddy gets and renews the HTTPS certificate by itself.
+{$SITE_ADDRESS:localhost} {
+	encode gzip
+
+	@api path /api/* /actuator/health
+	handle @api {
+		reverse_proxy api:8080 {
+			# Overwrites whatever the client sent, so the per-IP limits can trust it.
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

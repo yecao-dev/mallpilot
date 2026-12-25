@@ -17,7 +17,7 @@ mallpilot/
 ├── mallpilot-api       Spring Boot: REST API, report transaction, Claude parsing, rate limiting
 ├── mallpilot-worker    Spring Boot: polls the transactional outbox, updates Redis summaries
 ├── web/                React + TypeScript page (Vite)
-├── deploy/             Dockerfiles for the api and the worker
+├── deploy/             Dockerfiles, one-server Docker Compose setup and install script
 ├── data/bellevue/      nodes.csv, edges.csv, stores.csv (hand-drawn floor graph)
 └── docker-compose.yml  MySQL 8.4 + Redis 7.4
 ```
@@ -110,4 +110,5 @@ Scripts and how to run them: [loadtest/](loadtest/README.md).
 - [x] Reliability tests: same timestamp, out-of-order write-back, backlog catch-up (500 requests incl. 50 retries), crash point, cross-date clock, Redis expiry
 - [x] k6 load tests with real numbers (found and fixed one Redis connection opened per status read)
 - [x] Deployment setup: Docker images, environment-based config, CORS, real client IP behind a proxy ([guide, Chinese](docs/deploy-guide.md))
-- [ ] Go online (Railway + Vercel)
+- [x] One-server setup with HTTPS, images built by GitHub Actions ([guide, Chinese](docs/deploy-azure.md))
+- [ ] Go online (Azure)
