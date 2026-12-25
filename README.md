@@ -6,7 +6,7 @@ Tell it "I have 70 minutes: try headphones, then eat, and be out by 3:10." MallP
 
 Why not just ask a chatbot? A general model doesn't know which corridors connect, which way the escalators run, when each store closes, or where the lines are right now. MallPilot computes routes and times with deterministic code; the LLM only turns a sentence into a structured request.
 
-> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, and reliability tests. Next: parser eval with a real key, load tests, deployment.
+> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, reliability tests and k6 load tests. Next: parser eval with a real key, deployment.
 
 ## Architecture
 
@@ -24,7 +24,7 @@ mallpilot/
 
 ## Tech stack
 
-Java 21 · Spring Boot 3.5 · MySQL 8.4 · Flyway · MyBatis-Plus · Redis 7 (Lua) · React + TypeScript + SVG (Vite) · JUnit 5 · Testcontainers · Claude API tool use · k6 (planned)
+Java 21 · Spring Boot 3.5 · MySQL 8.4 · Flyway · MyBatis-Plus · Redis 7 (Lua) · React + TypeScript + SVG (Vite) · JUnit 5 · Testcontainers · Claude API tool use · k6
 
 ## Run locally
 
@@ -80,6 +80,20 @@ The floor graph is drawn by hand from walking the mall, not copied from the offi
 
 Node ids carry the floor (`F1-C03`, `F2-ESC-S-DOWN`) so a route is readable in logs. Store list, walking times and hours are **approximate until the on-site check on 2026-12-12**; all hours are for that date.
 
+## Load test results
+
+Measured 2026-12-24 with k6 on one 4-core (2.1 GHz Xeon), 15 GB cloud container that also ran the API, worker, MySQL and Redis. Highest load tried, not the limit.
+
+| Metric | Load | Result |
+|---|---|---|
+| `GET /api/mall/status` P95 | 2,000 users, one refresh every 2 s | 51 ms, 0 errors |
+| `POST /api/reports` P95 | 1,000 reports/s to one store | 106 ms, 0 errors |
+| Report stored → Redis updated, P95 | 100 / 1,000 reports/s | 199 / 116 ms |
+| Report → visible to another user, P95 | 5 s polling (calculated), 40 probes | 4.8 s |
+| Backlog of 450 events, worker restart to empty | 500 requests incl. 50 retries, 3 runs | 4.7-5.1 s, mostly JVM start; 450 DONE, 0 NEW, 0 FAILED |
+
+Scripts and how to run them: [loadtest/](loadtest/README.md).
+
 ## Roadmap
 
 - [x] Multi-module skeleton, Docker Compose, Flyway schema, CSV import
@@ -92,5 +106,5 @@ Node ids carry the floor (`F1-C03`, `F2-ESC-S-DOWN`) so a route is readable in l
 - [x] Claude tool use: free text → structured trip request, follow-up questions, server-side validation with one retry
 - [ ] Run the parser eval with a real key and record the pass rate
 - [x] Reliability tests: same timestamp, out-of-order write-back, backlog catch-up (500 requests incl. 50 retries), crash point, cross-date clock, Redis expiry
-- [ ] k6 load tests with real numbers
+- [x] k6 load tests with real numbers (found and fixed one Redis connection opened per status read)
 - [ ] Deploy (Railway + Vercel)
