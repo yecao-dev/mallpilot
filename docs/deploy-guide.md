@@ -1,4 +1,6 @@
-# 部署指南：Railway + Vercel
+# 部署指南（备选）：Railway + Vercel
+
+> 现在用的是 [Google Cloud 方案](deploy-gcp.md)，这份只在它用不了时参考。
 
 > 后端（API、Worker、MySQL、Redis）放 Railway，前端放 Vercel。全程点网页，大约 30 分钟。
 > 这套配置已经在本地按线上的样子跑通（MySQL 9、带密码的 Redis、前后端不同域名），但还没在真的 Railway 上跑过。按钮位置以官网当前页面为准，对不上就截图问 Claude。

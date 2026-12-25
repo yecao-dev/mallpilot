@@ -1,0 +1,91 @@
+# Everything on one small server (tuned to use little memory, about 700 MB in all). Only ports 80 and 443 are open;
+# MySQL and Redis are reachable from the other containers only. See docs/deploy-gcp.md.
+# Settings come from deploy/.env, which server-setup.sh creates.
+name: mallpilot-online   # not "mallpilot": the local docker-compose.yml already uses that name and its volume
+
+x-app: &app
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-db-env: &db-env
+  MYSQL_HOST: mysql
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:?run server-setup.sh first}
+  REDIS_HOST: redis
+
+services:
+  web:
+    <<: *app
+    image: ghcr.io/yecao-dev/mallpilot-web:latest
+    build: { context: .., dockerfile: deploy/web.Dockerfile }
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?run server-setup.sh first}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy-data:/data        # certificates; without this every restart would ask for a new one
+    depends_on: [api]
+
+  api:
+    <<: *app
+    image: ghcr.io/yecao-dev/mallpilot-api:latest
+    build: { context: .., dockerfile: deploy/api.Dockerfile }
+    environment:
+      <<: *db-env
+      JAVA_TOOL_OPTIONS: -Xmx128m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+      MALLPILOT_WORKER_IN_PROCESS: "false"
+      MALLPILOT_HEALTH_DETAILS: never
+      MALLPILOT_CLIENT_IP_HEADER: X-Real-IP
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  worker:
+    <<: *app
+    image: ghcr.io/yecao-dev/mallpilot-worker:latest
+    build: { context: .., dockerfile: deploy/worker.Dockerfile }
+    environment:
+      <<: *db-env
+      JAVA_TOOL_OPTIONS: -Xmx96m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+    depends_on:
+      api: { condition: service_healthy }   # the api creates the tables
+
+  mysql:
+    <<: *app
+    image: mysql:8.4
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --performance-schema=OFF            # saves about 200 MB
+      - --innodb-buffer-pool-size=64M
+      - --max-connections=40
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: mallpilot
+      MYSQL_USER: mallpilot
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: UTC
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # -h 127.0.0.1: the temporary server used during first-time setup listens on the socket only
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -umallpilot -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    <<: *app
+    image: redis:7.4
+    command: ["redis-server", "--save", "", "--maxmemory", "32mb"]   # rebuilt from new reports, nothing to save
+
+volumes:
+  mysql-data:
+  caddy-data:

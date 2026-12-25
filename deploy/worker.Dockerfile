@@ -1,5 +1,5 @@
 # Outbox worker (no HTTP port). Build from the repo root: docker build -f deploy/worker.Dockerfile -t mallpilot-worker .
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
 COPY . .
 RUN mvn -q -B -pl mallpilot-worker -am package -DskipTests

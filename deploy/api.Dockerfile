@@ -1,5 +1,5 @@
 # API. Build from the repo root: docker build -f deploy/api.Dockerfile -t mallpilot-api .
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
 COPY . .
 RUN mvn -q -B -pl mallpilot-api -am package -DskipTests

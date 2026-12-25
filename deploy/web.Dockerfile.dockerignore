@@ -1,0 +1,6 @@
+# Used instead of the root .dockerignore (which leaves out web/) when building web.Dockerfile.
+*
+!web
+!deploy/Caddyfile
+web/node_modules
+web/dist
