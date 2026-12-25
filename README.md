@@ -6,7 +6,7 @@ Tell it "I have 70 minutes: try headphones, then eat, and be out by 3:10." MallP
 
 Why not just ask a chatbot? A general model doesn't know which corridors connect, which way the escalators run, when each store closes, or where the lines are right now. MallPilot computes routes and times with deterministic code; the LLM only turns a sentence into a structured request.
 
-> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, reliability tests and k6 load tests. Next: parser eval with a real key, deployment.
+> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, reliability tests and k6 load tests. Next: parser eval with a real key, going online.
 
 ## Architecture
 
@@ -16,11 +16,13 @@ mallpilot/
 ├── mallpilot-common    Shared by api + worker: MyBatis-Plus entities/mappers, Redis Lua scripts
 ├── mallpilot-api       Spring Boot: REST API, report transaction, Claude parsing, rate limiting
 ├── mallpilot-worker    Spring Boot: polls the transactional outbox, updates Redis summaries
+├── web/                React + TypeScript page (Vite)
+├── deploy/             Dockerfiles for the api and the worker
 ├── data/bellevue/      nodes.csv, edges.csv, stores.csv (hand-drawn floor graph)
 └── docker-compose.yml  MySQL 8.4 + Redis 7.4
 ```
 
-**Planned data flow for queue reports:** `POST /api/reports` writes `queue_report` + `outbox_event` in one transaction → worker claims events with `FOR UPDATE SKIP LOCKED` → recomputes the latest report per store from MySQL → writes it to Redis with a Lua compare-and-set → `GET /api/mall/status` reads Redis.
+**Data flow for queue reports:** `POST /api/reports` writes `queue_report` + `outbox_event` in one transaction → worker claims events with `FOR UPDATE SKIP LOCKED` → recomputes the latest report per store from MySQL → writes it to Redis with a Lua compare-and-set → `GET /api/mall/status` reads Redis.
 
 ## Tech stack
 
@@ -65,7 +67,7 @@ Sentence input ("Try headphones, then eat, leave by 7pm") needs `ANTHROPIC_API_K
 | POST | `/api/reports` | Queue report → 202; retries with the same `clientReqId` return the same report; 429 over 10/min |
 | GET | `/api/mall/status` | Latest line per store, read from Redis only |
 | POST | `/api/parse` | One sentence → structured trip request via Claude tool use (503 without an API key, 5/day per IP) |
-| POST | `/api/demo/queue` | Demo console; same pipeline, labelled "demo" |
+| POST | `/api/demo/queue` | Demo console; same pipeline, labelled "demo"; 429 over 30/min site-wide |
 | GET | `/api/route?stops=A,B,C` | Debug: shortest walk through fixed stops |
 
 ## Map data
@@ -107,4 +109,5 @@ Scripts and how to run them: [loadtest/](loadtest/README.md).
 - [ ] Run the parser eval with a real key and record the pass rate
 - [x] Reliability tests: same timestamp, out-of-order write-back, backlog catch-up (500 requests incl. 50 retries), crash point, cross-date clock, Redis expiry
 - [x] k6 load tests with real numbers (found and fixed one Redis connection opened per status read)
-- [ ] Deploy (Railway + Vercel)
+- [x] Deployment setup: Docker images, environment-based config, CORS, real client IP behind a proxy ([guide, Chinese](docs/deploy-guide.md))
+- [ ] Go online (Railway + Vercel)

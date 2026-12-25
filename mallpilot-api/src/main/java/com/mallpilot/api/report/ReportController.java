@@ -13,7 +13,10 @@ import java.util.UUID;
 @RequestMapping("/api")
 public class ReportController {
 
-    /** All demo-console writes share this reporter id, so they never use up a real user's rate limit. */
+    /**
+     * All demo-console writes share this reporter id, so they never use up a real user's rate limit;
+     * they share one site-wide limit instead.
+     */
     static final String DEMO_REPORTER = "demo-console";
 
     private final ReportService service;
@@ -40,6 +43,7 @@ public class ReportController {
     @PostMapping("/demo/queue")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ReportResponse demo(@RequestBody DemoQueueRequest body) {
+        limiter.checkDemo();
         return service.submit(new ReportRequest(body.storeId(), body.waitMin(), DEMO_REPORTER,
                 UUID.randomUUID().toString()), true);
     }
