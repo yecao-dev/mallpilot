@@ -61,7 +61,8 @@ button.primary { background: #2563eb; color: #fff; border-color: #2563eb; paddin
 .lines { background: #fff; border-radius: 8px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); font-size: 14px; }
 .lines summary, aside summary { font-weight: 600; cursor: pointer; }
 .lines ul { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; }
-.lines li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid #eaeef2; padding-bottom: 6px; }
+/* wrap: in a narrow column the buttons go under the store name instead of past the card edge */
+.lines li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid #eaeef2; padding-bottom: 6px; }
 .report-buttons { display: flex; gap: 4px; flex-shrink: 0; }
 .report-buttons button { padding: 2px 6px; font-size: 12px; }
 .demo-console { border-top: 1px dashed #d0d7de; padding-top: 8px; }

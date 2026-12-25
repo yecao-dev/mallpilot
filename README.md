@@ -6,7 +6,9 @@ Tell it "I have 70 minutes: try headphones, then eat, and be out by 3:10." MallP
 
 Why not just ask a chatbot? A general model doesn't know which corridors connect, which way the escalators run, when each store closes, or where the lines are right now. MallPilot computes routes and times with deterministic code; the LLM only turns a sentence into a structured request.
 
-> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, reliability tests and k6 load tests. Next: parser eval with a real key, going online.
+**Live demo: https://mallpilot-34-169-105-219.nip.io** (pick a sample trip at the top, then report a 30+ line from a second window)
+
+> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, reliability tests, k6 load tests, and a live deployment on one 2 GB Google Cloud server (sentence input is off there until an API key is set). Next: parser eval with a real key.
 
 ## Architecture
 
@@ -111,4 +113,4 @@ Scripts and how to run them: [loadtest/](loadtest/README.md).
 - [x] k6 load tests with real numbers (found and fixed one Redis connection opened per status read)
 - [x] Deployment setup: Docker images, environment-based config, CORS, real client IP behind a proxy ([guide, Chinese](docs/deploy-guide.md))
 - [x] One-server setup with HTTPS, images built by GitHub Actions ([guide, Chinese](docs/deploy-gcp.md))
-- [ ] Go online (Google Cloud)
+- [x] Online on Google Cloud since 2026-12-25
