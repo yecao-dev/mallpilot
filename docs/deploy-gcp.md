@@ -62,7 +62,7 @@ gcloud compute instances start mallpilot --zone=us-west1-b
 ## 检查
 
 - 打开 `https://你的网址/actuator/health`，看到 `{"status":"UP"}`。
-- 打开首页，两个浏览器走一遍：一个规划路线，另一个给 Cheesecake Factory 报 30+，前一个会收到提示。
+- 打开首页，两个浏览器走一遍：一个规划路线，另一个给 Nordstrom Grill 报 30+，前一个会收到提示。
 
 ## 更新版本
 

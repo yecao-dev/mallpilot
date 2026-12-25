@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Every expected time here was worked out by hand from the walking-time table below (seconds, from
- * data/bellevue/edges.csv), then checked by the solver, not the other way round.
+ * data/test-mall/edges.csv), then checked by the solver, not the other way round.
  *
  * <pre>
  *        EA   S01  S02  S03  S05  S06  S08
@@ -48,7 +48,7 @@ class RouteSolverTest {
 
     @BeforeAll
     static void load() {
-        MallData data = MallCsvLoader.load(Path.of("../data/bellevue"));
+        MallData data = MallCsvLoader.load(Path.of("../data/test-mall"));
         solver = new RouteSolver(data, new DistanceTable(new MallGraph(data), data.nodes()));
     }
 

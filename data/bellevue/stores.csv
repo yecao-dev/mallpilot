@@ -1,10 +1,13 @@
 id,name,category,floor,node_id,open_time,close_time,default_dwell_min
-# Approximate until the on-site check on 2026-12-12 (Sat). Hours are for that day only.
-S01,Apple,electronics,1,S01,10:00,21:00,20
+# Floors and Saturday hours from each store's page on bellevuecollection.com, read 2026-12-25.
+# Hours are for the demo date (Saturday 2026-12-12). Mall stores follow mall hours (10:00-21:00);
+# the restaurants keep their own.
+S01,Apple,electronics,2,S01,10:00,21:00,20
 S02,The Cheesecake Factory,food,1,S02,11:00,23:00,45
-S03,Uniqlo,clothing,1,S03,10:00,21:00,20
+S03,Uniqlo,clothing,2,S03,10:00,21:00,20
 S04,LEGO Store,toys,1,S04,10:00,21:00,15
 S05,Zara,clothing,2,S05,10:00,21:00,20
-S06,Verizon,electronics,2,S06,10:00,20:00,15
-S07,Sephora,beauty,2,S07,10:00,21:00,20
-S08,Nordstrom Grill,food,2,S08,11:00,19:00,35
+S06,Verizon,electronics,2,S06,10:00,21:00,15
+S07,Sephora,beauty,1,S07,10:00,21:00,20
+S08,Nordstrom Grill,food,2,S08,11:00,20:00,35
+S09,Nordstrom Marketplace Cafe,food,3,S09,11:00,19:00,30

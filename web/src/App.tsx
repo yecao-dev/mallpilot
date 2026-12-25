@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchMap, fetchStatus, postPlan } from './api'
-import { FloorMap, type RouteStop } from './FloorMap'
+import { FloorMap, MapLegend, type RouteStop } from './FloorMap'
 import { LinesPanel } from './LinesPanel'
 import { PRESETS } from './presets'
 import { SentenceInput } from './SentenceInput'
@@ -72,6 +72,8 @@ export default function App() {
     : []
   const stops: RouteStop[] = plan ? plan.stops.map((s, i) => ({ nodeId: s.storeId, label: String(i + 1) })) : []
 
+  const floors = [...new Set(map.nodes.map((n) => n.floor))].sort((a, b) => b - a) // top floor first, like a directory
+
   return (
     <div className="page">
       <header>
@@ -80,8 +82,8 @@ export default function App() {
       </header>
       <main>
         <section className="maps">
-          <FloorMap map={map} floor={2} path={path} stops={stops} lines={lines} />
-          <FloorMap map={map} floor={1} path={path} stops={stops} lines={lines} />
+          {floors.map((f) => <FloorMap key={f} map={map} floor={f} path={path} stops={stops} lines={lines} />)}
+          <MapLegend />
           <LinesPanel map={map} lines={lines} onReported={() => setTimeout(refreshLines, 800)} />
         </section>
         <aside>

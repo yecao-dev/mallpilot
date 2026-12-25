@@ -82,7 +82,7 @@ export function TripPanel({ plan, done, clock, lines, onDone, onClockChange, onR
       {plan.assumptions.length > 0 && (
         <ul className="assumptions">{plan.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>
       )}
-      <p className="muted small">Checked {plan.routesTried} possible routes · {plan.floorChanges} floor changes</p>
+      <p className="muted small">Checked {plan.routesTried} possible routes · {plan.floorChanges} floor {plan.floorChanges === 1 ? 'change' : 'changes'}</p>
     </div>
   )
 }

@@ -82,7 +82,7 @@ MALLPILOT_ALLOWED_ORIGINS=https://mallpilot-xxx.vercel.app
 
 - [ ] 电脑打开网页，看到地图。
 - [ ] 点「70 minutes: headphones, then food」，出现路线。
-- [ ] 手机也打开网页，给 Cheesecake Factory 点 30+，几秒后电脑上出现提示。
+- [ ] 手机也打开网页，给 Nordstrom Grill 点 30+，几秒后电脑上出现提示。
 - [ ] 点 Replan，晚饭换到 Nordstrom Grill。
 
 ## 可选：打开一句话输入

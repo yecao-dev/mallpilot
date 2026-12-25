@@ -2,7 +2,7 @@
 
 **A time-boxed trip planner for one shopping mall (Bellevue Square, WA).**
 
-Tell it "I have 70 minutes: try headphones, then eat, and be out by 3:10." MallPilot picks which store to visit for each need, orders the stops, and draws the walking route on a two-floor map. Mid-trip, if someone reports a 30-minute line at your restaurant, it replans from where you are standing, swaps in another restaurant, and tells you how many minutes you'll have left when you reach the exit.
+Tell it "I have 70 minutes: try headphones, then eat, and be out by 3:10." MallPilot picks which store to visit for each need, orders the stops, and draws the walking route on a map of the mall's three floors. Mid-trip, if someone reports a 30-minute line at your restaurant, it replans from where you are standing, swaps in another restaurant, and tells you how many minutes you'll have left when you reach the exit.
 
 Why not just ask a chatbot? A general model doesn't know which corridors connect, which way the escalators run, when each store closes, or where the lines are right now. MallPilot computes routes and times with deterministic code; the LLM only turns a sentence into a structured request.
 
@@ -20,7 +20,8 @@ mallpilot/
 ├── mallpilot-worker    Spring Boot: polls the transactional outbox, updates Redis summaries
 ├── web/                React + TypeScript page (Vite)
 ├── deploy/             Dockerfiles, one-server Docker Compose setup and install script
-├── data/bellevue/      nodes.csv, edges.csv, stores.csv (hand-drawn floor graph)
+├── data/bellevue/      nodes.csv, edges.csv, stores.csv (the map the app shows)
+├── data/test-mall/     a small made-up mall that only the tests use
 └── docker-compose.yml  MySQL 8.4 + Redis 7.4
 ```
 
@@ -54,11 +55,11 @@ Sentence input ("Try headphones, then eat, leave by 7pm") needs `ANTHROPIC_API_K
 
 ### Try the 60-second demo
 
-1. Browser B: click **70 minutes: headphones, then food** → Apple, then The Cheesecake Factory, 8 min to spare.
+1. Browser B: click **70 minutes: headphones, then food** → Apple, then Nordstrom Grill, 5 min to spare.
 2. Browser B: click **Done** on Apple.
-3. Browser A (another window or profile): under *Lines right now*, tap **30+** for The Cheesecake Factory.
+3. Browser A (another window or profile): under *Lines right now*, tap **30+** for Nordstrom Grill.
 4. Within ~5 s browser B shows "New report" and the store turns red.
-5. Browser B: **Replan from here** → dinner moves to Nordstrom Grill, 5 min to spare.
+5. Browser B: **Replan from here** → the meal moves to The Cheesecake Factory, 4 min to spare.
 
 ## API
 
@@ -74,15 +75,19 @@ Sentence input ("Try headphones, then eat, leave by 7pm") needs `ANTHROPIC_API_K
 
 ## Map data
 
-The floor graph is drawn by hand from walking the mall, not copied from the official map.
+I drew the map myself as a simple schematic (north is on the left so it fits a wide screen). It is not a copy of the mall's official map, but on 2026-12-25 I checked it against the mall's [interactive map](https://bellevuecollection.com/interactive-map/) and store pages: which floor each store is on, roughly where it sits, where the escalators and elevators are, and the regular Saturday hours.
+
+Two things I have not measured yet. Walking times are estimated from distances on the map at about 1.3 m/s. And for each pair of escalators I don't know which side goes up, so a pair is two one-way edges between the same two points. Both need a walk through the mall to confirm.
 
 | File | Columns | Notes |
 |---|---|---|
-| `nodes.csv` | id, floor, x, y, type | type: STORE / ESCALATOR / ELEVATOR / ENTRANCE / CORRIDOR |
+| `nodes.csv` | id, floor, x, y, type | type: STORE / ESCALATOR / ELEVATOR / ENTRANCE / CORRIDOR / LANDMARK (a label only, e.g. Macy's) |
 | `edges.csv` | from, to, walk_seconds, bidirectional | escalators are one-way (`false`) |
-| `stores.csv` | id, name, category, floor, node_id, open_time, close_time, default_dwell_min | hours for the demo date |
+| `stores.csv` | id, name, category, floor, node_id, open_time, close_time, default_dwell_min | regular Saturday hours |
 
-Node ids carry the floor (`F1-C03`, `F2-ESC-S-DOWN`) so a route is readable in logs. Store list, walking times and hours are **approximate until the on-site check on 2026-12-12**; all hours are for that date.
+Node ids start with the floor (`F1-CC`, `F2-ESC-N`) so a route is easy to read in logs. There are 9 stores for now.
+
+`data/test-mall` is the first map I made up before checking the real one. The 26 solver tests were calculated by hand against it, so I kept it for the tests instead of redoing the math.
 
 ## Load test results
 
@@ -102,11 +107,12 @@ Scripts and how to run them: [loadtest/](loadtest/README.md).
 
 - [x] Multi-module skeleton, Docker Compose, Flyway schema, CSV import
 - [x] Dijkstra on a directed graph with predecessor paths, `/api/map`, SVG floor map
+- [x] Map redrawn after checking the mall's interactive map: 3 floors, 9 stores, real escalator and elevator spots
 - [x] Route solver: store choice × visit order, opening hours, walk to exit, LATE vs INFEASIBLE_HOURS (26 hand-calculated tests)
 - [x] `/api/plan`, trip form, itinerary panel, three preset trips
 - [x] Queue reports: idempotent writes, transactional outbox, `SKIP LOCKED` worker, Lua compare-and-set into Redis, 5 s polling, live replanning, demo console
 - [x] Standalone worker process
-- [ ] On-site check of walking times, escalator directions and hours
+- [ ] On-site check of walking times and which escalator goes up
 - [x] Claude tool use: free text → structured trip request, follow-up questions, server-side validation with one retry
 - [ ] Run the parser eval with a real key and record the pass rate
 - [x] Reliability tests: same timestamp, out-of-order write-back, backlog catch-up (500 requests incl. 50 retries), crash point, cross-date clock, Redis expiry
