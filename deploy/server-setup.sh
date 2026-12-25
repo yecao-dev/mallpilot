@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Installs and starts MallPilot on a fresh Ubuntu server. Run again to update to the newest version.
-#   sudo deploy/server-setup.sh mallpilot.example.com
+#   sudo deploy/server-setup.sh [domain name]
+# Without a domain name it uses mallpilot-<public ip>.nip.io, a free service that points such names at the ip in them.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 env_file=.env
 if [[ ! -f $env_file ]]; then
-  domain=${1:?usage: server-setup.sh <domain name of this server>}
+  domain=${1:-}
+  if [[ -z $domain ]]; then
+    ip=$(curl -fsS --retry 5 https://checkip.amazonaws.com)
+    domain=mallpilot-${ip//./-}.nip.io
+  fi
   (umask 077; cat > "$env_file" <<EOF
 SITE_ADDRESS=$domain
 MYSQL_PASSWORD=$(openssl rand -hex 24)
@@ -15,7 +20,7 @@ EOF
   )
 fi
 
-# 1 GB of memory is tight for two JVMs and MySQL; swap keeps a short peak from killing one of them.
+# Memory is tight for two JVMs and MySQL; swap keeps a short peak from killing one of them.
 if [[ ! -f /swapfile ]]; then
   fallocate -l 2G /swapfile
   chmod 600 /swapfile

@@ -1,5 +1,5 @@
-# Everything on one small server (tuned for 1 GB of memory plus swap). Only ports 80 and 443 are open;
-# MySQL and Redis are reachable from the other containers only. See docs/deploy-azure.md.
+# Everything on one small server (tuned to use little memory, about 700 MB in all). Only ports 80 and 443 are open;
+# MySQL and Redis are reachable from the other containers only. See docs/deploy-aws.md.
 # Settings come from deploy/.env, which server-setup.sh creates.
 name: mallpilot-online   # not "mallpilot": the local docker-compose.yml already uses that name and its volume
 
