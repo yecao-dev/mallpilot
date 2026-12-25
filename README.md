@@ -110,5 +110,5 @@ Scripts and how to run them: [loadtest/](loadtest/README.md).
 - [x] Reliability tests: same timestamp, out-of-order write-back, backlog catch-up (500 requests incl. 50 retries), crash point, cross-date clock, Redis expiry
 - [x] k6 load tests with real numbers (found and fixed one Redis connection opened per status read)
 - [x] Deployment setup: Docker images, environment-based config, CORS, real client IP behind a proxy ([guide, Chinese](docs/deploy-guide.md))
-- [x] One-server setup with HTTPS, images built by GitHub Actions ([guide, Chinese](docs/deploy-aws.md))
-- [ ] Go online (AWS)
+- [x] One-server setup with HTTPS, images built by GitHub Actions ([guide, Chinese](docs/deploy-gcp.md))
+- [ ] Go online (Google Cloud)
