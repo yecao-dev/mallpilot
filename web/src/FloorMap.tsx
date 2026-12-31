@@ -120,7 +120,11 @@ export function FloorMap({ map, floor, path, stops, lines }: Props) {
     }
     const fits = (b: Box) => b[0] >= 6 && b[2] <= WIDTH - 6 && b[1] >= top + 8 && b[3] <= bottom - 6
       && !taken.some((t) => overlaps(b, t))
-    const side = order.find((s) => fits(boxFor[s])) ?? order[0]
+    // If no side is completely free, take the one that covers the least instead of always the first.
+    const covered = (b: Box) => (b[0] < 6 || b[2] > WIDTH - 6 || b[1] < top + 8 || b[3] > bottom - 6 ? 1e6 : 0)
+      + taken.reduce((sum, t) => sum + Math.max(0, Math.min(b[2], t[2]) - Math.max(b[0], t[0])) * Math.max(0, Math.min(b[3], t[3]) - Math.max(b[1], t[1])), 0)
+    const side = order.find((s) => fits(boxFor[s]))
+      ?? order.reduce((best, s) => (covered(boxFor[s]) < covered(boxFor[best]) ? s : best))
     taken.push(boxFor[side])
     return side
   }
@@ -174,13 +178,14 @@ export function FloorMap({ map, floor, path, stops, lines }: Props) {
         return <StoreBlock key={n.id} {...props} />
       })}
 
-      {lifts.map((n) => {
+      {/* Lifts on the route are placed first, so their longer labels get the free spots. */}
+      {[...lifts].sort((x, y) => Number(transfers.has(y.id)) - Number(transfers.has(x.id))).map((n) => {
         const escalator = n.type === 'ESCALATOR'
         const to = ridesTo(n)
         const name = transfers.get(n.id) ?? (escalator ? 'Escalator' : 'Elevator')
         const note = transfers.has(n.id) ? `by ${escalator ? 'escalator' : 'elevator'}`
           : to.length ? `to Level ${to.join(' and ')}` : 'arrivals only'
-        const w = Math.max(name.length * 8.2, note.length * 6.8)
+        const w = Math.max(name.length * 7.8, note.length * 6.8)
         const side = freeSide(n, w, 34, 23, SIDES)
         return <Lift key={n.id} node={n} escalator={escalator} name={name} note={note} side={side} used={transfers.has(n.id)} />
       })}
