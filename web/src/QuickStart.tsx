@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { categoryLook } from './categories'
+import { AVATARS } from './game'
 import { entranceName } from './names'
 import { toClock, toMinutes } from './time'
 import type { TripForm } from './TripFormPanel'
@@ -14,10 +15,12 @@ interface Props {
   onChange: (f: TripForm) => void
   onSubmit: () => void
   busy: boolean
+  avatar: string
+  onAvatar: (a: string) => void
 }
 
-/** The first thing a visitor sees: two questions and one button. Everything else is under "More options". */
-export function QuickStart({ map, form, onChange, onSubmit, busy }: Props) {
+/** The first thing a visitor sees: pick a player, a time limit and some stores, then start. Everything else is under "More options". */
+export function QuickStart({ map, form, onChange, onSubmit, busy, avatar, onAvatar }: Props) {
   const categories = [...new Set(map.stores.map((s) => s.category))]
   const minutes = toMinutes(form.deadline) - toMinutes(form.startTime)
   const storeName = new Map(map.stores.map((s) => [s.id, s.name]))
@@ -33,7 +36,14 @@ export function QuickStart({ map, form, onChange, onSubmit, busy }: Props) {
 
   return (
     <div className="quick">
-      <h2>Plan a mall trip that fits your time</h2>
+      <h2>Beat the clock at the mall</h2>
+      <p className="quick-sub">Every store is a stage. Clear them all and get out on time to win 3 stars.</p>
+
+      <div className="avatars" role="radiogroup" aria-label="Pick your player">
+        {AVATARS.map((a) => (
+          <button key={a} role="radio" aria-checked={a === avatar} className={a === avatar ? 'avatar on' : 'avatar'} onClick={() => onAvatar(a)}>{a}</button>
+        ))}
+      </div>
 
       <div className="ask"><span className="ask-num">1</span> How long do you have?</div>
       <div className="choices">
@@ -48,7 +58,7 @@ export function QuickStart({ map, form, onChange, onSubmit, busy }: Props) {
         Starting {form.startTime} at the {entranceName(form.startNode).toLowerCase()}, out by {form.deadline}.
       </p>
 
-      <div className="ask"><span className="ask-num">2</span> What do you want to do? <span className="muted small">Tap in the order you want.</span></div>
+      <div className="ask"><span className="ask-num">2</span> Pick your stages <span className="muted small">Tap in the order you want.</span></div>
       <div className="tiles">
         {categories.map((c) => {
           const look = categoryLook(c)
@@ -69,10 +79,10 @@ export function QuickStart({ map, form, onChange, onSubmit, busy }: Props) {
         })}
       </div>
 
-      <button className="primary big" disabled={busy || form.needs.length === 0} onClick={onSubmit}>
-        {busy ? 'Planning…' : form.needs.length === 0 ? 'Pick at least one thing' : 'Plan my trip'}
+      <button className="go big" disabled={busy || form.needs.length === 0} onClick={onSubmit}>
+        {busy ? 'Planning…' : form.needs.length === 0 ? 'Pick at least one stage' : '▶ Start the run'}
       </button>
-      <p className="muted small tip">Tip: tap any store on the map to see its line or add it to your trip.</p>
+      <p className="muted small tip">Tip: tap any store on the map to see its line or add it to your run.</p>
     </div>
   )
 }

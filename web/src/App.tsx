@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fetchMap, fetchStatus, postPlan } from './api'
+import { FinishScreen, StageToast, type FinishInfo } from './Celebrate'
 import { DemoTools } from './DemoTools'
 import { FloorMap, MapLegend, type RouteStop } from './FloorMap'
+import { starsFor, usePlayer, XP_SCOUT, XP_STAGE, XP_STAR } from './game'
+import { PlayerChip, StageTrack, type TrackStage } from './Hud'
 import { entranceName } from './names'
 import { PRESETS } from './presets'
 import { QuickStart } from './QuickStart'
@@ -28,6 +31,15 @@ export default function App() {
   const [allFloors, setAllFloors] = useState(false)
   const [selected, setSelected] = useState<string | null>(null) // node id of the store whose card is open
   const [step, setStep] = useState(0)
+  const { player, addXp, setAvatar } = usePlayer()
+  const [toast, setToast] = useState<{ id: number; title: string; sub: string } | null>(null)
+  const [finish, setFinish] = useState<FinishInfo | null>(null)
+
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 2300)
+    return () => clearTimeout(t)
+  }, [toast])
 
   useEffect(() => { fetchMap().then(setMap).catch((e) => setError(String(e))) }, [])
 
@@ -82,16 +94,27 @@ export default function App() {
     setDone([])
     setProgress(null)
     setStep(0)
+    setFinish(null)
   }
 
   const markDone = (s: PlanStop) => {
     if (!map || !plan) return
-    setDone([...done, { group: s.group, storeName: s.storeName, leave: s.leave }])
+    setDone([...done, { group: s.group, storeId: s.storeId, storeName: s.storeName, leave: s.leave }])
+    addXp(XP_STAGE)
+    setToast({ id: Date.now(), title: `Stage ${done.length + 1} cleared!`, sub: `${s.storeName} · +${XP_STAGE} XP` })
     // You are now standing at this store, at the time you leave it (editable before replanning).
     setProgress({ atNode: s.storeId, clock: s.leave, completed: [...(progress?.completed ?? []), s.group] })
     const rest = { ...plan, stops: plan.stops.filter((x) => x.group !== s.group) }
     setPlan(rest)
     goToStep(0, buildSteps(map, rest))
+  }
+
+  /** Walked out of the exit: score the run. Stage XP was already given at each store. */
+  const finishRun = () => {
+    if (!plan?.arriveExit) return
+    const stars = starsFor(plan)
+    addXp(stars * XP_STAR)
+    setFinish({ stars, exitAt: plan.arriveExit, deadline: form.deadline, slackMin: plan.slackMin, lateMin: plan.lateMin, stages: done.length })
   }
 
   if (!map) return <p className={error ? 'error' : 'loading'}>{error ? `Cannot reach the API: ${error}` : 'Loading the map…'}</p>
@@ -117,7 +140,7 @@ export default function App() {
     ? [...plan.stops.flatMap((s, i) => (i === 0 ? s.path : s.path.slice(1))),
        ...(plan.stops.length ? plan.exitPath.slice(1) : plan.exitPath)]
     : []
-  const stops: RouteStop[] = plan ? plan.stops.map((s, i) => ({ nodeId: s.storeId, label: String(i + 1) })) : []
+  const stops: RouteStop[] = plan ? plan.stops.map((s, i) => ({ nodeId: s.storeId, label: String(done.length + i + 1) })) : []
   const byId = new Map(map.nodes.map((n) => [n.id, n]))
   const storeById = new Map(map.stores.map((s) => [s.id, s]))
   const storeAtNode = new Map(map.stores.map((s) => [s.nodeId, s]))
@@ -136,9 +159,21 @@ export default function App() {
     <StoreCard key={openStore.id} store={openStore} line={lines.get(openStore.nodeId)}
       inTrip={need?.candidates.length === 1 && need.candidates[0] === openStore.id}
       onToggleTrip={() => toggleStore(openStore)}
-      onReported={() => setTimeout(refreshLines, 800)}
+      onReported={(fresh) => { if (fresh) addXp(XP_SCOUT); setTimeout(refreshLines, 800) }}
       onClose={() => setSelected(null)} />
   )
+
+  const playable = !!plan && plan.status !== 'INFEASIBLE_HOURS'
+  // The stretch being played is always leg 0: the way to the next store, or to the exit once every store is cleared.
+  const legEnd = steps.reduce((last, s, i) => (s.leg === 0 ? i : last), -1)
+  const atGoal = legEnd === -1 || step === legEnd
+  const goal = !plan ? '' : current && current.leg < plan.stops.length
+    ? `Stage ${done.length + current.leg + 1}: ${plan.stops[current.leg].storeName}` : 'Last stretch: the exit'
+  const track: TrackStage[] = [
+    ...done.map((d) => ({ key: d.group, name: d.storeName, category: d.group, state: 'cleared' as const })),
+    ...(plan?.stops ?? []).map((s, i) => ({ key: s.group, name: s.storeName, category: s.group, state: i === 0 ? 'current' as const : 'ahead' as const })),
+  ]
+  const cleared = new Set(done.map((d) => d.storeId))
 
   const startName = progress ? (storeById.get(progress.atNode)?.name ?? 'where you are') : `the ${entranceName(form.startNode).toLowerCase()}`
 
@@ -152,11 +187,17 @@ export default function App() {
         </svg>
         <h1>MallPilot</h1>
         <span className="where">{map.mall}</span>
-        {plan && <button className="new-trip" onClick={clearTrip}>New trip</button>}
+        <span className="spacer" />
+        {plan && <button className="new-trip" onClick={clearTrip}>New run</button>}
+        <PlayerChip player={player} />
       </header>
 
       <main className={plan ? 'has-plan' : ''}>
         <section className="map-card">
+          {playable && (
+            <StageTrack stages={track} exitNext={plan.stops.length === 0} stars={starsFor(plan)}
+              onPick={(leg) => goToStep(steps.findIndex((s) => s.leg === leg))} />
+          )}
           <div className="map-bar">
             <div className="floor-tabs" role="tablist" aria-label="Floor">
               {floors.map((f) => (
@@ -175,23 +216,32 @@ export default function App() {
           </div>
 
           <div className="maps">
+            {/* On a phone the drawing keeps a readable size and scrolls sideways inside this box. */}
+            <div className="maps-scroll">
             {(allFloors ? floors : [floor]).map((f) => (
               <FloorMap key={f} map={map} floor={f} path={path} stops={stops} lines={lines}
-                activeNodes={current?.nodes} picked={picked}
+                activeNodes={current?.nodes} picked={picked} avatar={player.avatar} cleared={cleared}
                 selected={selected ?? undefined} card={card}
                 onStoreClick={(s) => setSelected(selected === s.nodeId ? null : s.nodeId)}
                 onLiftClick={allFloors ? undefined : (to) => { setFloor(to); setSelected(null) }} />
             ))}
+            </div>
+            {toast && <StageToast key={toast.id} title={toast.title} sub={toast.sub} />}
           </div>
 
-          {current && (
+          {playable && (
             <div className="stepper">
               <button onClick={() => goToStep(step - 1)} disabled={step === 0} aria-label="Previous step">←</button>
               <div className="step-text">
-                <span className="muted small">Step {step + 1} of {steps.length} · Level {current.floor}</span>
-                <strong>{current.text}</strong>
+                <span className="step-goal">{goal}</span>
+                <strong>{current?.text ?? 'You are at the exit'}</strong>
+                {current && <span className="muted small">Step {step + 1} of {steps.length} · Level {current.floor}</span>}
               </div>
-              <button className="primary" onClick={() => goToStep(step + 1)} disabled={step === steps.length - 1}>Next →</button>
+              {!atGoal
+                ? <button className="go" onClick={() => goToStep(step + 1)} disabled={step >= steps.length - 1}>Go ▶</button>
+                : plan.stops.length
+                  ? <button className="go arrive" onClick={() => markDone(plan.stops[0])}>Done here! ⭐</button>
+                  : <button className="go arrive" onClick={finishRun}>Finish 🏁</button>}
             </div>
           )}
         </section>
@@ -199,7 +249,8 @@ export default function App() {
         <aside>
           {!plan && (
             <>
-              <QuickStart map={map} form={form} onChange={setForm} onSubmit={() => startNew(form)} busy={busy} />
+              <QuickStart map={map} form={form} onChange={setForm} onSubmit={() => startNew(form)} busy={busy}
+                avatar={player.avatar} onAvatar={setAvatar} />
               <div className="examples">
                 <span className="muted small">Or try an example:</span>
                 {PRESETS.map((p) => <button key={p.name} title={p.note} onClick={() => startNew(p.form)}>{p.name}</button>)}
@@ -215,7 +266,9 @@ export default function App() {
               onFocusLeg={(leg) => goToStep(steps.findIndex((s) => s.leg === leg))}
               onDone={markDone}
               onClockChange={(t) => progress && setProgress({ ...progress, clock: t })}
-              onReplan={() => progress && run(form, progress)} />
+              stars={starsFor(plan)}
+              // Before the first store is cleared, a replan starts over from the entrance, but with live lines counted.
+              onReplan={() => run(form, progress ?? { atNode: form.startNode, clock: form.startTime, completed: [] })} />
           )}
           <details className="more">
             <summary>{plan ? 'Change the details' : 'More options'}</summary>
@@ -232,7 +285,8 @@ export default function App() {
         </aside>
       </main>
 
-      <footer>Opening hours as of {map.hoursDate} · lines refresh every 5 s · the map is a simplified drawing, not to scale</footer>
+      <footer>Opening hours as of {map.hoursDate} · lines refresh every 5 s · the map is a simplified drawing, not to scale · stars and XP are saved in this browser only</footer>
+      {finish && <FinishScreen info={finish} player={player} onAgain={clearTrip} />}
     </div>
   )
 }

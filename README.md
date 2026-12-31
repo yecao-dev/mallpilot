@@ -6,9 +6,9 @@ Tell it "I have 70 minutes: try headphones, then eat, and be out by 3:10." MallP
 
 Why not just ask a chatbot? A general model doesn't know which corridors connect, which way the escalators run, when each store closes, or where the lines are right now. MallPilot computes routes and times with deterministic code; the LLM only turns a sentence into a structured request.
 
-**Live demo: https://mallpilot-34-169-105-219.nip.io** (pick how long you have and what you want to do, then hit Plan my trip. To see a replan, tap a store in a second window and report a 30+ line)
+**Live demo: https://mallpilot-34-169-105-219.nip.io** (pick a time limit and your stores, then hit Start the run. To see a replan, tap a store in a second window and report a 30+ line)
 
-> Status: **in progress** (started 2026-12-07). Working now: clickable floor map with a step-by-step walk-through, route solver, quick start plus the full trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, reliability tests, k6 load tests, and a live deployment on one 2 GB Google Cloud server (sentence input is off there until an API key is set). Next: parser eval with a real key.
+> Status: **in progress** (started 2026-12-07). Working now: clickable floor map with a step-by-step walk-through, a game layer on top of the planner (each store is a stage, stars for getting out on time), route solver, quick start plus the full trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, reliability tests, k6 load tests, and a live deployment on one 2 GB Google Cloud server (sentence input is off there until an API key is set). Next: parser eval with a real key.
 
 ## Architecture
 
@@ -55,11 +55,13 @@ Sentence input ("Try headphones, then eat, leave by 7pm") needs `ANTHROPIC_API_K
 
 ### Try the 60-second demo
 
-1. Browser B: under *Or try an example*, click **70 minutes: headphones, then food** → Apple, then Nordstrom Grill, 5 min to spare. (The quick start opens on the same trip: 70 min, Electronics, then Food.)
-2. Browser B: press **Next →** under the map to walk through the route one stretch at a time, then click **Done** on Apple.
+1. Browser B: under *Or try an example*, click **70 minutes: headphones, then food** → Stage 1 Apple, Stage 2 Nordstrom Grill, 5 min to spare, 3 stars. (The start screen opens on the same trip: 70 min, Electronics, then Food.)
+2. Browser B: press **Go ▶** under the map to walk your player to Apple, then **Done here! ⭐** to clear Stage 1.
 3. Browser A (another window or profile): open **Level 2**, tap **Nordstrom Grill** on the map and tap **30+ min** on its card.
-4. Within ~5 s browser B shows "New report" and the store's line tag turns red.
-5. Browser B: **Replan from here** → the meal moves to The Cheesecake Factory, 4 min to spare.
+4. Within ~5 s browser B shows a "Roadblock!" card and the store's line tag turns red.
+5. Browser B: **Find a way around** → Stage 2 moves to The Cheesecake Factory, 4 min to spare. Clear it, walk to the exit and press **Finish 🏁** for the score screen (2 stars, because 4 min is under the 5 min needed for 3).
+
+The game part is only in the page: 3 stars = out with 5+ min to spare, 2 = out on time, 1 = late. XP and the avatar are saved in the browser's localStorage, so there are no accounts and the backend doesn't know about them. Routes and times still come from the solver.
 
 ## API
 

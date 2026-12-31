@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { postReport } from './api'
 import { categoryLook } from './categories'
+import { XP_SCOUT } from './game'
 import type { StoreInfo, StoreStatus } from './types'
 
 const CHOICES: { label: string; min: number }[] = [
@@ -21,7 +22,8 @@ interface Props {
   /** This store is already the one chosen for its category. */
   inTrip: boolean
   onToggleTrip: () => void
-  onReported: () => void
+  /** Called after a report was sent; `fresh` is false when the server had it already. */
+  onReported: (fresh: boolean) => void
   onClose: () => void
 }
 
@@ -33,8 +35,8 @@ export function StoreCard({ store, line, inTrip, onToggleTrip, onReported, onClo
   const report = async (min: number) => {
     try {
       const r = await postReport(store.id, min)
-      setMsg(r.duplicate ? 'Already received.' : 'Thanks! It shows up on the map in a few seconds.')
-      onReported()
+      setMsg(r.duplicate ? 'Already received.' : `Thanks, scout! +${XP_SCOUT} XP. It shows up on the map in a few seconds.`)
+      onReported(!r.duplicate)
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e))
     }
@@ -57,7 +59,7 @@ export function StoreCard({ store, line, inTrip, onToggleTrip, onReported, onClo
       </div>
       {msg && <p className="muted small card-msg">{msg}</p>}
       <button className={inTrip ? 'card-trip on' : 'card-trip primary'} onClick={onToggleTrip}>
-        {inTrip ? '✓ In my trip (tap to remove)' : `Add ${store.name} to my trip`}
+        {inTrip ? '✓ In my run (tap to remove)' : `Add ${store.name} to my run`}
       </button>
     </div>
   )

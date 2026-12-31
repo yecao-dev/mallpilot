@@ -1,9 +1,10 @@
 import type { CSSProperties } from 'react'
 import { categoryLook } from './categories'
+import { Stars } from './Hud'
 import { toMinutes } from './time'
 import type { PlanResponse, PlanStop, StoreStatus } from './types'
 
-export interface DoneStop { group: string; storeName: string; leave: string }
+export interface DoneStop { group: string; storeId: string; storeName: string; leave: string }
 
 interface Props {
   plan: PlanResponse
@@ -18,6 +19,8 @@ interface Props {
   lines: Map<string, StoreStatus>
   /** The leg the walk-through is on, so its row can be marked. */
   activeLeg: number
+  /** Stars this plan would earn at the exit. */
+  stars: number
   onFocusLeg: (leg: number) => void
   onDone: (s: PlanStop) => void
   onClockChange: (t: string) => void
@@ -25,7 +28,7 @@ interface Props {
   busy: boolean
 }
 
-/** The plan as a verdict, a time bar and a timeline. Tapping a row shows that part of the route on the map. */
+/** The run as a star forecast, a time bar and a list of stages. Tapping a row shows that part of the route on the map. */
 export function TripPanel(p: Props) {
   const { plan, done, lines } = p
   // A report newer than the one this plan used: worth telling the user, they may want to replan.
@@ -39,12 +42,14 @@ export function TripPanel(p: Props) {
     <div className="trip">
       {plan.status === 'INFEASIBLE_HOURS' ? (
         <div className="verdict bad">
+          <Stars count={0} />
           <strong>These stops can't all be finished within opening hours.</strong>
           <p>Leaving later won't help. Remove a stop or allow another store.</p>
         </div>
       ) : (
         <>
           <div className={plan.status === 'OK' ? 'verdict good' : 'verdict warn'}>
+            <Stars count={p.stars} />
             {plan.status === 'OK'
               ? <><span className="verdict-big">{plan.slackMin} min to spare</span>{assumesNoLines ? ' if there are no lines' : ''}</>
               : <span className="verdict-big">About {plan.lateMin} min late</span>}
@@ -54,20 +59,28 @@ export function TripPanel(p: Props) {
         </>
       )}
 
-      {changed.map((s) => (
-        <div key={s.storeId} className="notice">
-          New report: <strong>{s.storeName}</strong> now has {lines.get(s.storeId)!.waitMin === 0
-            ? 'no line' : `about ${lines.get(s.storeId)!.waitMin} min`} ({lines.get(s.storeId)!.source === 'DEMO'
-            ? 'demo' : `${lines.get(s.storeId)!.ageMin} min ago`}). Replan from where you are?
-        </div>
-      ))}
+      {changed.map((s) => {
+        const now = lines.get(s.storeId)!
+        // A longer line than the plan counted on is a roadblock; a shorter one is good news. Both are worth a replan.
+        const worse = (now.waitMin ?? 0) > s.queueMin
+        return (
+          <div key={s.storeId} className={worse ? 'notice roadblock' : 'notice shortcut'}>
+            <span className="notice-icon">{worse ? '🚧' : '✨'}</span>
+            <div>
+              <strong>{worse ? 'Roadblock!' : 'Good news:'}</strong> {s.storeName} now has {now.waitMin === 0
+                ? 'no line' : `about ${now.waitMin} min of line`} ({now.source === 'DEMO' ? 'demo' : now.ageMin === 0 ? 'just now' : `${now.ageMin} min ago`}).
+            </div>
+            <button className="primary" disabled={p.busy} onClick={p.onReplan}>{worse ? 'Find a way around' : 'Replan'}</button>
+          </div>
+        )
+      })}
 
       {plan.status !== 'INFEASIBLE_HOURS' && (
         <ol className="timeline">
           {done.map((d) => (
             <li key={d.group} className="tl-done">
               <span className="tl-mark">✓</span>
-              <div>{d.storeName} <span className="muted">left {d.leave}</span></div>
+              <div>{d.storeName} cleared <span className="muted">left {d.leave}</span></div>
             </li>
           ))}
           <li className="tl-end">
@@ -79,13 +92,13 @@ export function TripPanel(p: Props) {
             return (
               <li key={s.group} className={p.activeLeg === i ? 'tl-stop active' : 'tl-stop'}
                 style={{ '--cat': look.color, '--tint': look.tint } as CSSProperties}>
-                <span className="tl-mark tl-num">{i + 1}</span>
+                <span className="tl-mark tl-num">{done.length + i + 1}</span>
                 <div className="tl-card" role="button" tabIndex={0} aria-label={`Show the way to ${s.storeName} on the map`}
                   onClick={() => p.onFocusLeg(i)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); p.onFocusLeg(i) } }}>
                   <div className="tl-head">
-                    <span><span className="tl-icon">{look.icon}</span> <strong>{s.storeName}</strong></span>
-                    {i === 0 && <button onClick={(e) => { e.stopPropagation(); p.onDone(s) }}>Done</button>}
+                    <span><span className="tl-stage">Stage {done.length + i + 1}</span> <span className="tl-icon">{look.icon}</span> <strong>{s.storeName}</strong></span>
+                    {i === 0 && <button onClick={(e) => { e.stopPropagation(); p.onDone(s) }}>Clear ⭐</button>}
                   </div>
                   <div className="tl-facts">
                     <span>walk {s.walkMin} min</span>
@@ -103,7 +116,7 @@ export function TripPanel(p: Props) {
             <span className="tl-mark tl-dot" />
             <div className="tl-exit" role="button" tabIndex={0} onClick={() => p.onFocusLeg(plan.stops.length)}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); p.onFocusLeg(plan.stops.length) } }}>
-              <span className="tl-time">{plan.arriveExit}</span> Out through {p.exitName}
+              <span className="tl-time">{plan.arriveExit}</span> 🏁 Out through {p.exitName}
             </div>
           </li>
         </ol>
