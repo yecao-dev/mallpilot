@@ -6,9 +6,9 @@ Tell it "I have 70 minutes: try headphones, then eat, and be out by 3:10." MallP
 
 Why not just ask a chatbot? A general model doesn't know which corridors connect, which way the escalators run, when each store closes, or where the lines are right now. MallPilot computes routes and times with deterministic code; the LLM only turns a sentence into a structured request.
 
-**Live demo: https://mallpilot-34-169-105-219.nip.io** (pick a sample trip at the top, then report a 30+ line from a second window)
+**Live demo: https://mallpilot-34-169-105-219.nip.io** (pick how long you have and what you want to do, then hit Plan my trip. To see a replan, tap a store in a second window and report a 30+ line)
 
-> Status: **in progress** (started 2026-12-07). Working now: floor map, route solver, trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, reliability tests, k6 load tests, and a live deployment on one 2 GB Google Cloud server (sentence input is off there until an API key is set). Next: parser eval with a real key.
+> Status: **in progress** (started 2026-12-07). Working now: clickable floor map with a step-by-step walk-through, route solver, quick start plus the full trip form and presets, live queue reports through a transactional outbox, standalone worker, Claude sentence parsing, the two-browser "report → replan" demo, reliability tests, k6 load tests, and a live deployment on one 2 GB Google Cloud server (sentence input is off there until an API key is set). Next: parser eval with a real key.
 
 ## Architecture
 
@@ -55,10 +55,10 @@ Sentence input ("Try headphones, then eat, leave by 7pm") needs `ANTHROPIC_API_K
 
 ### Try the 60-second demo
 
-1. Browser B: click **70 minutes: headphones, then food** → Apple, then Nordstrom Grill, 5 min to spare.
-2. Browser B: click **Done** on Apple.
-3. Browser A (another window or profile): under *Lines right now*, tap **30+** for Nordstrom Grill.
-4. Within ~5 s browser B shows "New report" and the store turns red.
+1. Browser B: under *Or try an example*, click **70 minutes: headphones, then food** → Apple, then Nordstrom Grill, 5 min to spare. (The quick start opens on the same trip: 70 min, Electronics, then Food.)
+2. Browser B: press **Next →** under the map to walk through the route one stretch at a time, then click **Done** on Apple.
+3. Browser A (another window or profile): open **Level 2**, tap **Nordstrom Grill** on the map and tap **30+ min** on its card.
+4. Within ~5 s browser B shows "New report" and the store's line tag turns red.
 5. Browser B: **Replan from here** → the meal moves to The Cheesecake Factory, 4 min to spare.
 
 ## API
