@@ -1,3 +1,5 @@
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { categoryLook } from './categories'
 import { entranceName, landmarkName } from './names'
 import type { MallMap, MapNode, StoreInfo, StoreStatus } from './types'
 
@@ -12,20 +14,24 @@ interface Props {
   stops: RouteStop[]
   /** Live line per store node id. */
   lines?: Map<string, StoreStatus>
+  /** The stretch of the route the walk-through is on. It is drawn strongly, the rest of the route lightly. */
+  activeNodes?: string[]
+  /** The player's piece, which walks the current stretch. */
+  avatar?: string
+  /** Stores already cleared in this run; they get a tick. */
+  cleared?: Set<string>
+  /** Store node ids that are options for the trip being built; they get a blue ring. */
+  picked?: Set<string>
+  /** The store whose card is open, and the card itself (drawn next to the store). */
+  selected?: string
+  card?: ReactNode
+  onStoreClick?: (store: StoreInfo) => void
+  /** Called with the floor a tapped escalator or elevator goes to. */
+  onLiftClick?: (toFloor: number) => void
 }
 
 const WIDTH = 1000, HEIGHT = 520, MARGIN = 75
 const BLOCK_H = 62
-
-/** Colour and icon per store category; anything unknown falls back to grey. */
-const CATEGORY: Record<string, { color: string; tint: string; icon: string }> = {
-  electronics: { color: '#0891b2', tint: '#cffafe', icon: '🎧' },
-  food: { color: '#ea580c', tint: '#ffedd5', icon: '🍴' },
-  clothing: { color: '#7c3aed', tint: '#ede9fe', icon: '👕' },
-  toys: { color: '#ca8a04', tint: '#fef9c3', icon: '🧸' },
-  beauty: { color: '#db2777', tint: '#fce7f3', icon: '💄' },
-}
-const OTHER = { color: '#57606a', tint: '#eaeef2', icon: '🏬' }
 
 /** An axis-aligned box: left, top, right, bottom. Used to keep labels off the things already drawn. */
 type Box = [number, number, number, number]
@@ -41,7 +47,7 @@ const SYMBOL = 17 // half the width of a lift symbol
  * library is needed. The route is split into runs of consecutive nodes on this floor; a run that leaves
  * the floor ends at an escalator or elevator, and that lift's label then says where to go.
  */
-export function FloorMap({ map, floor, path, stops, lines }: Props) {
+export function FloorMap({ map, floor, path, stops, lines, activeNodes, avatar, cleared, picked, selected, card, onStoreClick, onLiftClick }: Props) {
   const byId = new Map(map.nodes.map((n) => [n.id, n]))
   const onFloor = (id: string) => byId.get(id)?.floor === floor
   const storeAt = new Map(map.stores.map((s) => [s.nodeId, s]))
@@ -61,11 +67,16 @@ export function FloorMap({ map, floor, path, stops, lines }: Props) {
 
   // Where the route changes floor: the lift you step onto says "go up/down", the one you step off says "arrive".
   const transfers = new Map<string, string>()
+  const transferFloor = new Map<string, number>()
   for (let i = 0; i + 1 < path.length; i++) {
     const a = byId.get(path[i])!, b = byId.get(path[i + 1])!
     if (a.floor === b.floor) continue
     transfers.set(a.id, `Go ${b.floor > a.floor ? 'up' : 'down'} to Level ${b.floor}`)
-    if (!transfers.has(b.id)) transfers.set(b.id, `Arrive from Level ${a.floor}`)
+    transferFloor.set(a.id, b.floor)
+    if (!transfers.has(b.id)) {
+      transfers.set(b.id, `Arrive from Level ${a.floor}`)
+      transferFloor.set(b.id, a.floor)
+    }
   }
 
   const nodes = map.nodes.filter((n) => n.floor === floor)
@@ -129,18 +140,33 @@ export function FloorMap({ map, floor, path, stops, lines }: Props) {
     return side
   }
 
+  // With a walk-through running, the whole route stays visible but pale, and the current stretch is drawn on top.
+  const active = (activeNodes ?? []).filter(onFloor).map((id) => byId.get(id)!)
+  const guided = activeNodes !== undefined
   const route = runs.map((run, i) => {
     const points = run.map((n) => `${n.x},${n.y}`).join(' ')
     return (
-      <g key={i}>
+      <g key={i} className={guided ? 'route-rest' : ''}>
         <polyline points={points} className="route" />
-        <polyline points={points} className="route-flow" />
+        {!guided && <polyline points={points} className="route-flow" />}
       </g>
     )
   })
+  const activePoints = active.map((n) => `${n.x},${n.y}`).join(' ')
+  const activeRoute = active.length > 1 && (
+    // The key restarts the draw-in animation whenever the stretch changes.
+    <g key={activePoints}>
+      <polyline points={activePoints} className="route route-draw" pathLength={1} />
+      <polyline points={activePoints} className="route-flow" />
+    </g>
+  )
+
+  const height = bottom - top + 40
+  const selectedNode = selected ? nodes.find((n) => n.id === selected) : undefined
 
   return (
-    <svg viewBox={`0 ${top - 40} ${WIDTH} ${bottom - top + 40}`} className="floor" role="img" aria-label={`Map of level ${floor}`}>
+    <div className="floor-wrap">
+    <svg viewBox={`0 ${top - 40} ${WIDTH} ${height}`} className="floor" role="img" aria-label={`Map of level ${floor}`}>
       <text x={16} y={top - 12} className="floor-label">Level {floor}</text>
       <text x={WIDTH - 16} y={top - 14} className="compass">← North</text>
 
@@ -164,6 +190,7 @@ export function FloorMap({ map, floor, path, stops, lines }: Props) {
       ))}
 
       {route}
+      {activeRoute}
 
       {stores.map((n) => {
         const store = storeAt.get(n.id)
@@ -171,9 +198,13 @@ export function FloorMap({ map, floor, path, stops, lines }: Props) {
         const props = {
           node: n, store, line: lines?.get(n.id), stop: stopLabel.get(n.id),
           here: hasRoute && n.id === start && !stopLabel.has(n.id),
-          dim: hasRoute && !stopLabel.has(n.id) && n.id !== start,
+          cleared: cleared?.has(n.id) ?? false,
+          dim: hasRoute && !stopLabel.has(n.id) && n.id !== start && !cleared?.has(n.id),
           // The label and the line pill go on the side facing away from the door (below, when the door is at the side).
           outward: (doorOf(n).y > n.y ? -1 : 1) as 1 | -1,
+          picked: picked?.has(n.id) ?? false,
+          open: n.id === selected,
+          onClick: onStoreClick && (() => onStoreClick(store)),
         }
         return <StoreBlock key={n.id} {...props} />
       })}
@@ -187,7 +218,9 @@ export function FloorMap({ map, floor, path, stops, lines }: Props) {
           : to.length ? `to Level ${to.join(' and ')}` : 'arrivals only'
         const w = Math.max(name.length * 7.8, note.length * 6.8)
         const side = freeSide(n, w, 34, 23, SIDES)
-        return <Lift key={n.id} node={n} escalator={escalator} name={name} note={note} side={side} used={transfers.has(n.id)} />
+        const goesTo = transferFloor.get(n.id) ?? to[0]
+        return <Lift key={n.id} node={n} escalator={escalator} name={name} note={note} side={side} used={transfers.has(n.id)}
+          onClick={onLiftClick && goesTo !== undefined ? () => onLiftClick(goesTo) : undefined} />
       })}
 
       {entrances.map((n) => {
@@ -203,7 +236,21 @@ export function FloorMap({ map, floor, path, stops, lines }: Props) {
           </g>
         )
       })}
+
+      {/* Drawn last so the player's piece is never hidden behind a store. */}
+      {avatar && active.length > 0 && (
+        <Walker key={`walker ${activePoints}`} points={active} avatar={avatar}
+          stopShort={active[active.length - 1].type === 'STORE' ? BLOCK_H / 2 + 24 : 0} />
+      )}
     </svg>
+    {selectedNode && card && (
+      // The card hangs below a store in the top half of the picture and above one in the bottom half.
+      <div className={`store-card ${selectedNode.y - top > (bottom - top) / 2 ? 'above' : 'below'} ${selectedNode.x < 230 ? 'at-left' : selectedNode.x > 770 ? 'at-right' : ''}`}
+        style={{ left: `${selectedNode.x / WIDTH * 100}%`, top: `${(selectedNode.y - (top - 40)) / height * 100}%` }}>
+        {card}
+      </div>
+    )}
+    </div>
   )
 }
 
@@ -260,9 +307,24 @@ interface StoreProps {
   stop?: string
   /** You are standing here (replanning from this store). */
   here: boolean
+  /** Already cleared in this run. */
+  cleared: boolean
   dim: boolean
   /** 1 when the side away from the door is below the store, -1 when it is above. */
   outward: 1 | -1
+  picked: boolean
+  /** Its card is open. */
+  open: boolean
+  onClick?: () => void
+}
+
+/** Makes an SVG group behave like a button for mouse, touch and keyboard. */
+function pressable(onClick: (() => void) | undefined, label: string) {
+  if (!onClick) return {}
+  return {
+    role: 'button', tabIndex: 0, 'aria-label': label, onClick,
+    onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } },
+  }
 }
 
 /** A live line as a coloured pill with words, so it does not rely on colour alone. */
@@ -277,14 +339,17 @@ function LinePill({ x, y, line }: { x: number; y: number; line?: StoreStatus }) 
   )
 }
 
-function StoreBlock({ node, store, line, stop, here, dim, outward }: StoreProps) {
-  const cat = CATEGORY[store.category] ?? OTHER
+function StoreBlock({ node, store, line, stop, here, cleared, dim, outward, picked, open, onClick }: StoreProps) {
+  const cat = categoryLook(store.category)
   const name = splitName(store.name)
   const BLOCK_W = blockWidth(store.name)
   const left = node.x - BLOCK_W / 2, top = node.y - BLOCK_H / 2
   return (
-    <g className={`block ${stop ? 'on-route' : ''}`}>
-      <g className={dim ? 'dim' : ''}>
+    <g className={`block ${stop ? 'on-route' : ''} ${cleared ? 'cleared' : ''} ${picked ? 'picked' : ''} ${open ? 'open' : ''} ${onClick ? 'pressable' : ''}`}
+      {...pressable(onClick, `${store.name}, ${cat.label}, level ${store.floor}`)}>
+      <g className={dim && !open ? 'dim' : ''}>
+        {/* A darker slab under the block makes it read as a little building. */}
+        <rect x={left} y={top + 7} width={BLOCK_W} height={BLOCK_H} rx={12} fill={cat.color} className="block-base" />
         <rect x={left} y={top} width={BLOCK_W} height={BLOCK_H} rx={12} fill={cat.tint} stroke={cat.color} className="block-box" />
         {name.map((part, i) => (
           <text key={part} x={node.x} y={node.y + 6 + (i - (name.length - 1) / 2) * 19} className="block-name">{part}</text>
@@ -294,8 +359,14 @@ function StoreBlock({ node, store, line, stop, here, dim, outward }: StoreProps)
       </g>
       {stop && (
         <g>
-          <circle cx={left + BLOCK_W - 5} cy={top + 5} r={15} className="stop" />
-          <text x={left + BLOCK_W - 5} y={top + 10.5} className="stop-num">{stop}</text>
+          <polygon points={starPoints(left + BLOCK_W - 5, top + 3, 23, 11.5)} className="stop" />
+          <text x={left + BLOCK_W - 5} y={top + 9.5} className="stop-num">{stop}</text>
+        </g>
+      )}
+      {cleared && (
+        <g>
+          <circle cx={left + BLOCK_W - 5} cy={top + 5} r={15} className="cleared-badge" />
+          <path d={`M${left + BLOCK_W - 12},${top + 5} l5,5 l9,-10`} className="cleared-tick" />
         </g>
       )}
       {here && (
@@ -305,6 +376,69 @@ function StoreBlock({ node, store, line, stop, here, dim, outward }: StoreProps)
         </g>
       )}
       <LinePill x={node.x} y={node.y + outward * (BLOCK_H / 2 + 5)} line={line} />
+    </g>
+  )
+}
+
+/** Corner points of a five-pointed star, for the stage badge. */
+function starPoints(cx: number, cy: number, outer: number, inner: number): string {
+  return Array.from({ length: 10 }, (_, i) => {
+    const r = i % 2 === 0 ? outer : inner
+    const a = -Math.PI / 2 + (i * Math.PI) / 5
+    return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`
+  }).join(' ')
+}
+
+/**
+ * The player's piece. It walks the stretch once and then waits at the end of it, so the picture shows
+ * where the next escalator or store is. `stopShort` is how far before the last point it stops. Moved with requestAnimationFrame because SVG's own animateMotion
+ * starts counting from page load, not from when the element appears.
+ */
+function Walker({ points, avatar, stopShort }: { points: MapNode[]; avatar: string; stopShort: number }) {
+  const ref = useRef<SVGGElement>(null)
+  const stretch = points.map((n) => n.id).join(' ') // the array is rebuilt on every render, so depend on its content
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const lengths = points.slice(1).map((n, i) => Math.hypot(n.x - points[i].x, n.y - points[i].y))
+    // At a store the piece waits at the door, so it does not cover the store's name.
+    if (lengths.length) lengths[lengths.length - 1] = Math.max(0, lengths[lengths.length - 1] - stopShort)
+    const total = lengths.reduce((a, b) => a + b, 0)
+    const place = (t: number) => {
+      let left = t * total, i = 0
+      while (i < lengths.length - 1 && left > lengths[i]) left -= lengths[i++]
+      const a = points[i], b = points[i + 1] ?? a
+      const whole = Math.hypot(b.x - a.x, b.y - a.y)
+      const f = whole ? Math.min(1, left / whole) : 0
+      el.setAttribute('transform', `translate(${a.x + (b.x - a.x) * f} ${a.y + (b.y - a.y) * f})`)
+    }
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    // On a phone the map scrolls sideways: bring the end of this stretch into view. Never moves the page up or down.
+    const scroller = el.closest('.maps-scroll')
+    const svg = el.ownerSVGElement
+    if (scroller && svg && scroller.scrollWidth > scroller.clientWidth) {
+      const end = points[points.length - 1]
+      const x = (end.x / WIDTH) * svg.getBoundingClientRect().width
+      scroller.scrollTo({ left: x - scroller.clientWidth / 2, behavior: still ? 'auto' : 'smooth' })
+    }
+    if (total === 0 || still) { place(1); return }
+    const duration = Math.min(2600, Math.max(900, total * 4.5))
+    const t0 = performance.now()
+    let frame = requestAnimationFrame(function tick(now) {
+      const t = Math.min(1, (now - t0) / duration)
+      place(t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2) // ease in and out
+      if (t < 1) frame = requestAnimationFrame(tick)
+    })
+    return () => cancelAnimationFrame(frame)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stretch])
+  return (
+    <g ref={ref} className="walker" transform={`translate(${points[0].x} ${points[0].y})`}>
+      <g className="walker-bob">
+        <ellipse cy={20} rx={13} ry={4} className="walker-shadow" />
+        <circle r={19} className="walker-disc" />
+        <text y={8} className="walker-face">{avatar}</text>
+      </g>
     </g>
   )
 }
@@ -335,11 +469,11 @@ function LiftSymbol({ escalator }: { escalator: boolean }) {
   )
 }
 
-function Lift({ node, escalator, name, note, side, used }: {
-  node: MapNode; escalator: boolean; name: string; note: string; side: Side; used: boolean
+function Lift({ node, escalator, name, note, side, used, onClick }: {
+  node: MapNode; escalator: boolean; name: string; note: string; side: Side; used: boolean; onClick?: () => void
 }) {
   return (
-    <g className={`lift ${used ? 'lift-used' : ''}`}>
+    <g className={`lift ${used ? 'lift-used' : ''} ${onClick ? 'pressable' : ''}`} {...pressable(onClick, `${name}, ${note}`)}>
       {used && <rect x={node.x - 22} y={node.y - 22} width={44} height={44} rx={13} className="lift-halo" />}
       <g transform={`translate(${node.x} ${node.y})`}><LiftSymbol escalator={escalator} /></g>
       <SideLabel node={node} side={side} gap={23} lines={[{ text: name, className: 'lift-name' }, { text: note, className: 'lift-note' }]} />
